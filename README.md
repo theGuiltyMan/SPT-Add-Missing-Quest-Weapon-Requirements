@@ -1,8 +1,8 @@
 # AddMissingQuestRequirements
 
-> Server-side SPT 4.1 mod that auto-expands quest weapon requirements to include modded clones.
+> Server-side SPT 5.0 mod that auto-expands quest weapon requirements to include modded clones.
 
-![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet) ![SPT 4.1](https://img.shields.io/badge/SPT-4.1-8B0000) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet) ![SPT 5.0](https://img.shields.io/badge/SPT-5.0-8B0000) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 A server-side SPT mod that automatically includes **modded weapons and attachments** in base-game quest conditions.
 

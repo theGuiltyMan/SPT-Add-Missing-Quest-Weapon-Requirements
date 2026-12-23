@@ -4,7 +4,7 @@ Guidance for AI coding assistants (Claude Code, GitHub Copilot, etc.) working in
 
 ## Project Overview
 
-**AddMissingQuestRequirements** is a C# server-side mod for SPT 4.1. At server startup it scans every installed mod for a `MissingQuestWeapons/` config folder, categorizes every weapon and attachment in the SPT item database by type, and rewrites quest conditions that list specific weapon IDs so they also accept every modded weapon of the same type. The same pipeline runs via a standalone **Inspector** CLI for offline iteration against an exported DB slice.
+**AddMissingQuestRequirements** is a C# server-side mod for SPT 5.0. At server startup it scans every installed mod for a `MissingQuestWeapons/` config folder, categorizes every weapon and attachment in the SPT item database by type, and rewrites quest conditions that list specific weapon IDs so they also accept every modded weapon of the same type. The same pipeline runs via a standalone **Inspector** CLI for offline iteration against an exported DB slice.
 
 Ancestry: a rewrite of an upstream TypeScript mod of the same name. The C# version inherits the TS design's behavioural rules (see §Key Behavioural Rules) and extends them (see §Improvements).
 
@@ -43,7 +43,7 @@ Two modes, one binary:
 
 Every SPT C# mod follows these conventions.
 
-Targets SPT 4.1.x (`SPTarkov.*` 4.1.2 packages, net10.0). The 4.0 line stays on the released 2.x builds.
+Targets SPT 5.0.x (`SPTushonka.*` 5.0.0 packages, net10.0). The 4.1 line stays on the released 3.x builds, the 4.0 line on 2.x.
 
 **Mod metadata**: one `record ModMetadata : IModMetadata` per project, with `ModGuid`, `Name`, `Author`, `Version`, and `SptVersion` range.
 

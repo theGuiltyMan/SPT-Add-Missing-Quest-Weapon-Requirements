@@ -15,8 +15,8 @@ public sealed record ModMetadata : IModMetadata
     public string Name { get; init; } = "AddMissingQuestRequirements";
     public string Author { get; init; } = "guiltyman";
     public List<string>? Contributors { get; init; } = null;
-    public Version Version { get; init; } = new("3.0.0");
-    public Range SptVersion { get; init; } = new("~4.1.0");
+    public Version Version { get; init; } = new("4.0.0");
+    public Range SptVersion { get; init; } = new("~5.0.0");
     public bool HasPrepatcher { get; init; } = false;
     public List<string>? Incompatibilities { get; init; } = null;
     public Dictionary<string, Range>? ModDependencies { get; init; } = null;

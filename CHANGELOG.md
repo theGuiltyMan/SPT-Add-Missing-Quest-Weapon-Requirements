@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.0
+
+**Breaking**
+- Requires SPT 5.0.x. SPT 4.1 users stay on 3.0.0.
+
+**Fixes**
+- One-Way Ticket, The Punisher - Part 4, Peacekeeping Mission, The Tarkov Import and District Patrol now accept the weapons SPT 5.0 lists for them.
+
 ## 3.0.0
 
 **Breaking**

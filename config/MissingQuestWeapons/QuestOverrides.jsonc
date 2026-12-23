@@ -1002,29 +1002,23 @@
     },
     {
       "id": "5a03153686f77442d90e2171",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
-      "includedWeapons": [
-        "12ga"
-      ],
+      "includedWeapons": [],
       "excludedWeapons": []
     },
     {
       "id": "59ca264786f77445a80ed044",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
-      "includedWeapons": [
-        "12ga"
-      ],
+      "includedWeapons": [],
       "excludedWeapons": []
     },
     {
       "id": "5c0d4c12d09282029f539173",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
-      "includedWeapons": [
-        "M4A1"
-      ],
+      "includedWeapons": [],
       "excludedWeapons": []
     },
     {
@@ -1047,20 +1041,11 @@
     },
     {
       "id": "64e7b9bffd30422ed03dad38",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
       "includedWeapons": [
         "AssaultRifle",
         "AssaultCarbine"
-      ],
-      "excludedWeapons": []
-    },
-    {
-      "id": "5c0bd94186f7747a727f09b2",
-      "expansionMode": "WhitelistOnly",
-      "conditions": [],
-      "includedWeapons": [
-        "M1A"
       ],
       "excludedWeapons": []
     },
