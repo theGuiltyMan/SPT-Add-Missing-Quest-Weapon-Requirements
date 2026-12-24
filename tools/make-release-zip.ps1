@@ -51,7 +51,10 @@ if (-not $OutDir) {
 
 if (-not $SkipBuild) {
     Write-Host "==> dotnet build -c $Configuration"
-    & dotnet build $ModProject -c $Configuration --nologo
+    # SptRoot=CHANGE_ME disables the local.props DeployToSptMods target, so building a
+    # release does not overwrite the DLL in the installed GuiltyMan-AddMissingQuestRequirements
+    # folder. Global properties override local.props.
+    & dotnet build $ModProject -c $Configuration --nologo -p:SptRoot=CHANGE_ME
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet build failed (exit $LASTEXITCODE)."
     }
@@ -85,7 +88,7 @@ try {
         Remove-Item -LiteralPath $ZipPath -Force
     }
 
-    Write-Host "==> compressing → $ZipPath"
+    Write-Host "==> compressing -> $ZipPath"
     Compress-Archive -Path (Join-Path $StageRoot "SPT_Runtime") -DestinationPath $ZipPath -CompressionLevel Optimal
 
     $sizeKB = [math]::Round((Get-Item -LiteralPath $ZipPath).Length / 1KB, 1)

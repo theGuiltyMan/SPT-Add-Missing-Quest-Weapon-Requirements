@@ -31,7 +31,7 @@ public static class InspectorLoader
         var questsPath = Path.Combine(config.ExportedDbPath, "quests.json");
         var localePath = Path.Combine(config.ExportedDbPath, "locale_en.json");
 
-        var itemDb = SliceLoader.LoadItemDatabase(itemsPath, localePath);
+        var itemDb = SliceLoader.LoadItemDatabase(itemsPath, localePath, questsPath);
         var questDb = SliceLoader.LoadQuestDatabase(questsPath);
 
         var modConfig = LoadModConfig(Path.Combine(config.MainConfigPath, ModConfigFile.FileName), logger);

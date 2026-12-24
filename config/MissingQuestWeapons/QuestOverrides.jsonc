@@ -146,6 +146,14 @@
     }
   */
   "overrides": [
+    { "id": "5c0d4c12d09282029f539173", "conditions": [], "expansionMode": "Auto", "includedWeapons": [], "excludedWeapons": ["AK", "5c07c60e0db834002330051f"] },
+    { "id": "596b455186f77457cb50eccb", "conditions": [], "expansionMode": "NoExpansion", "includedWeapons": ["Pistol"], "excludedWeapons": [] },
+    { "id": "59ca29fb86f77445ab465c87", "conditions": [], "expansionMode": "NoExpansion", "includedWeapons": ["MachineGun"], "excludedWeapons": [] },
+    { "id": "5c0d190cd09282029f5390d8", "conditions": [], "expansionMode": "Auto", "includedWeapons": [], "excludedWeapons": ["signal_device"] },
+    { "id": "67b45467814ab0ffa000c7e7", "conditions": [], "expansionMode": "NoExpansion", "includedWeapons": ["frag_grenade", "GrenadeLauncher", "Launcher"], "excludedWeapons": ["signal_device"] },
+    { "id": "5bc4856986f77454c317bea7", "conditions": [], "includedMods": ["Silencer"] },
+    { "id": "5bc4776586f774512d07cf05", "conditions": [], "excludedMods": ["OpticScope", "Collimator", "CompactCollimator", "AssaultScope", "SpecialScope"] },
+    { "id": "6764174c86addd02bc033d68", "conditions": [], "includedMods": ["ThermalScope", "NightVisionScope"] },
     {
       "id": "59ca2eb686f77445a80ed049",
       "expansionMode": "NoExpansion",
@@ -162,7 +170,7 @@
       "includedWeapons": [
         "AR-15"
       ],
-      "excludedWeapons": []
+      "excludedWeapons": ["cal_545x39"]
     },
     {
       "id": "668caeedbdb70c05d702f1fc",
@@ -1000,39 +1008,24 @@
       ],
       "excludedWeapons": []
     },
+    // One-Way Ticket: Steyr AUG only
     {
       "id": "5a03153686f77442d90e2171",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
       "includedWeapons": [
-        "12ga"
+        "AUG"
       ],
       "excludedWeapons": []
     },
+    // The Punisher - Part 4: SVDS or TKPD only
     {
       "id": "59ca264786f77445a80ed044",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
       "includedWeapons": [
-        "12ga"
-      ],
-      "excludedWeapons": []
-    },
-    {
-      "id": "5c0d4c12d09282029f539173",
-      "expansionMode": "WhitelistOnly",
-      "conditions": [],
-      "includedWeapons": [
-        "M4A1"
-      ],
-      "excludedWeapons": []
-    },
-    {
-      "id": "666314b4d7f171c4c20226c3",
-      "expansionMode": "WhitelistOnly",
-      "conditions": [],
-      "includedWeapons": [
-        "M4A1"
+        "SVD",
+        "TKPD"
       ],
       "excludedWeapons": []
     },
@@ -1047,7 +1040,7 @@
     },
     {
       "id": "64e7b9bffd30422ed03dad38",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
       "includedWeapons": [
         "AssaultRifle",
@@ -1056,17 +1049,8 @@
       "excludedWeapons": []
     },
     {
-      "id": "5c0bd94186f7747a727f09b2",
-      "expansionMode": "WhitelistOnly",
-      "conditions": [],
-      "includedWeapons": [
-        "M1A"
-      ],
-      "excludedWeapons": []
-    },
-    {
       "id": "64f5deac39e45b527a7c4232",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
       "includedWeapons": [
         "AK-12_like"
@@ -1075,7 +1059,7 @@
     },
     {
       "id": "675c1ff1a757ddd00404f0aa",
-      "expansionMode": "WhitelistOnly",
+      "expansionMode": "NoExpansion",
       "conditions": [],
       "includedWeapons": [
         "Velociraptor_only"

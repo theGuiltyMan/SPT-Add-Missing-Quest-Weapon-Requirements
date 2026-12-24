@@ -45,29 +45,22 @@ public sealed class WeaponArrayExpander : IConditionExpander
         // ── Step 2: type expansion on categorized bucket (weapon-specific) ──
         var weapons = new List<string>(buckets.Categorized);
 
-        if (mode == ExpansionMode.Auto && buckets.Categorized.Count >= 2)
+        var choice = SelectExpansionType(buckets.Categorized, mode, categorization, config, _typeSelector);
+
+        if (choice is { OutlierId: null })
         {
-            var selection = _typeSelector.Select(
-                buckets.Categorized,
-                categorization.WeaponToType,
-                categorization.WeaponTypes,
-                config.ParentTypes);
+            weapons = ExpandToType(choice.Type, condition.WeaponCaliber, categorization);
+        }
+        else if (choice is not null)
+        {
+            logger.Info(
+                $"No common weapon type — expanding as '{choice.Type}' " +
+                $"(outlier: '{_nameResolver.FormatItem(choice.OutlierId!)}').");
 
-            if (selection.BestType is not null)
-            {
-                weapons = ExpandToType(selection.BestType, condition.WeaponCaliber, categorization);
-            }
-            else if (config.BestCandidateExpansion && selection.BestCandidate is not null)
-            {
-                logger.Info(
-                    $"No common weapon type — expanding as '{selection.BestCandidate}' " +
-                    $"(outlier: '{_nameResolver.FormatItem(selection.OutlierId!)}').");
+            weapons = ExpandToType(choice.Type, condition.WeaponCaliber, categorization);
 
-                weapons = ExpandToType(selection.BestCandidate, condition.WeaponCaliber, categorization);
-
-                // Remove the outlier — it was not covered by the best candidate type
-                weapons.Remove(selection.OutlierId!);
-            }
+            // Remove the outlier — it was not covered by the best candidate type
+            weapons.Remove(choice.OutlierId!);
         }
 
         // ── Step 3: included weapons additions ───────────────────────────────
@@ -111,8 +104,24 @@ public sealed class WeaponArrayExpander : IConditionExpander
         }
 
         // ── Step 5: aliases (with type-name resolution) + reattach (shared) ──
+        // Globally excluded weapons are dropped on both sides of the alias step: before,
+        // so they don't pull in their own aliases; after, so no alias adds them.
+        var original = condition.Weapon.ToHashSet();
+        var blocked = RemoveGloballyExcluded(weapons, original, categorization);
+
         weapons = GroupExpander.ApplyAliasesAndReattach(
             weapons, buckets, categorization, excludeSet);
+
+        blocked += RemoveGloballyExcluded(weapons, original, categorization);
+
+        // An empty weapon list means "no weapon requirement", so exclusions must not cause one.
+        if (weapons.Count == 0 && blocked > 0)
+        {
+            logger.Warning(
+                $"weapon: condition '{condition.Id}' left unchanged — excludedItems / excludedWeaponTypes "
+                + "would leave it without any weapon.");
+            return;
+        }
 
         // ── Write back in-place ───────────────────────────────────────────────
         condition.Weapon.Clear();
@@ -123,7 +132,63 @@ public sealed class WeaponArrayExpander : IConditionExpander
         }
     }
 
+    /// <summary>
+    /// The type a condition's <c>weapon</c> list is expanded to, with <see cref="ExpansionChoice.OutlierId"/>
+    /// set when it is a best-candidate expansion; <c>null</c> when the list is not type-expanded.
+    /// Uncategorized and unknown IDs are set aside first. The debug report calls this too,
+    /// so its matched type is always the one the expander used.
+    /// </summary>
+    public static ExpansionChoice? SelectExpansionType(
+        IReadOnlyList<string> weapons,
+        ExpansionMode mode,
+        CategorizationResult categorization,
+        ModConfig config,
+        TypeSelector typeSelector)
+    {
+        if (mode != ExpansionMode.Auto)
+        {
+            return null;
+        }
+
+        var categorized = weapons.Where(id => categorization.WeaponToType.ContainsKey(id)).ToList();
+        if (categorized.Count < 2)
+        {
+            return null;
+        }
+
+        var selection = typeSelector.Select(
+            categorized,
+            categorization.WeaponToType,
+            categorization.WeaponTypes,
+            config.ParentTypes);
+
+        if (selection.BestType is not null)
+        {
+            return new ExpansionChoice(selection.BestType, null);
+        }
+
+        if (config.BestCandidateExpansion && selection.BestCandidate is not null)
+        {
+            return new ExpansionChoice(selection.BestCandidate, selection.OutlierId);
+        }
+
+        return null;
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Removes globally excluded weapons the condition did not already list.
+    /// Returns the number removed.
+    /// </summary>
+    private static int RemoveGloballyExcluded(
+        List<string> weapons,
+        HashSet<string> original,
+        CategorizationResult categorization)
+    {
+        return weapons.RemoveAll(id =>
+            categorization.ExcludedWeapons.Contains(id) && !original.Contains(id));
+    }
 
     private static List<string> ExpandToType(
         string typeName,
@@ -191,3 +256,6 @@ public sealed class WeaponArrayExpander : IConditionExpander
         }
     }
 }
+
+/// <summary>The type a weapon list is expanded to; <see cref="OutlierId"/> is set for a best-candidate expansion.</summary>
+public sealed record ExpansionChoice(string Type, string? OutlierId);

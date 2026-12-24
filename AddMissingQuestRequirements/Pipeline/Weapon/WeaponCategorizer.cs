@@ -94,6 +94,16 @@ public sealed class WeaponCategorizer(IEnumerable<TypeRule> rules)
             }
         }
 
+        // Weapon IDs in config files are matched case-insensitively, like override IDs.
+        var excludedWeapons = new HashSet<string>(config.ExcludedItems, StringComparer.OrdinalIgnoreCase);
+        foreach (var type in config.ExcludedWeaponTypes)
+        {
+            if (typeToWeapons.TryGetValue(type, out var members))
+            {
+                excludedWeapons.UnionWith(members);
+            }
+        }
+
         return new CategorizationResult
         {
             WeaponTypes     = CategorizationHelper.AsReadOnly(typeToWeapons),
@@ -101,6 +111,7 @@ public sealed class WeaponCategorizer(IEnumerable<TypeRule> rules)
             CanBeUsedAs     = CategorizationHelper.AsReadOnly(canBeUsedAs),
             WeaponToCaliber = weaponToCaliber,
             KnownItemIds    = db.Items.Keys.ToHashSet(),
+            ExcludedWeapons = excludedWeapons,
         };
     }
 }

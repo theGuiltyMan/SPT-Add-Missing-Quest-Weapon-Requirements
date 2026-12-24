@@ -1,8 +1,8 @@
 # AddMissingQuestRequirements
 
-> Server-side SPT 4.1 mod that auto-expands quest weapon requirements to include modded clones.
+> Server-side SPT 5.0 mod that auto-expands quest weapon requirements to include modded clones.
 
-![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet) ![SPT 4.1](https://img.shields.io/badge/SPT-4.1-8B0000) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet) ![SPT 5.0](https://img.shields.io/badge/SPT-5.0-8B0000) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 A server-side SPT mod that automatically includes **modded weapons and attachments** in base-game quest conditions.
 
@@ -17,7 +17,7 @@ Every vanilla quest that says *"kill 10 PMCs with an AK-74"* implicitly means "a
 1. Build or download the release. Drop the whole folder into `SPT_Runtime/user/mods/`:
 
     ```
-    SPT_Runtime/user/mods/AddMissingQuestRequirements/
+    SPT_Runtime/user/mods/GuiltyMan-AddMissingQuestRequirements/
         AddMissingQuestRequirements.dll
         config/
             config.jsonc
@@ -81,9 +81,9 @@ All user-editable settings live in three JSONC files. Comments and trailing comm
 | Field | Type | Default | What it does |
 |---|---|---|---|
 | `enabled` | bool | `true` | Master switch. Set to `false` to skip the entire pipeline on next server start. The startup line confirms it's disabled; no quest or item data is touched. |
-| `parentTypes` | object | see file | Makes one type "kind of" another. A weapon tagged `Revolver` is also implicitly `Pistol`. |
-| `excludedItems` | string[] | `[]` | Item IDs to ignore completely during categorization. |
-| `excludedWeaponTypes` | string[] | `[]` | Type names whose weapons are excluded from expansion. |
+| `parentTypes` | object | see file | Makes one type "kind of" another. A weapon tagged `BoltActionSniperRifle` is also implicitly `SniperRifle`. |
+| `excludedItems` | string[] | `[]` | Weapon IDs the mod never adds to a quest, not even through `includedWeapons` or `canBeUsedAs`. Quests that already list the weapon keep it. Weapons only, not attachments. |
+| `excludedWeaponTypes` | string[] | `[]` | Same as `excludedItems`, for every weapon that has one of these types. A weapon can have several types: excluding `BoltActionSniperRifle` also keeps those rifles from being added to `SniperRifle` quests. |
 | `weaponLikeAncestors` | string[] | `["Weapon","Knife","ThrowWeap","Launcher"]` | Which DB-root nodes count as "weapons" for categorization. `Launcher` covers underbarrel grenade launchers (GP-34, M203, GP-25), which live outside the `Weapon` subtree. |
 | `includeParentCategories` | bool | `true` | When a weapon belongs to a specific type like `BoltActionSniperRifle`, should it also count as the broader parent type `SniperRifle`? |
 | `bestCandidateExpansion` | bool | `false` | If a quest lists 5 weapons where 4 share a type and 1 doesn't, expand using the shared type anyway (with a warning). |
@@ -138,7 +138,7 @@ Enum fields (`expansionMode`, `modsExpansionMode`, `overrideBehaviour`, `behavio
 
 | Value | Name | Meaning |
 |---|---|---|
-| `0` | `Auto` | Singleton groups with ≥2 same-type peers expand; multi-item AND-bundles (like "Test Drive" suppressor+scope combos) stay verbatim. |
+| `0` | `Auto` | Singleton groups with ≥2 same-type peers expand, except when the only shared type is `Stock`, `Handguard`, `Mount`, `Magazine`, `Barrel`, `PistolGrip` or `Receiver` (name the type in `includedMods` / `excludedMods` to accept or forbid all of it); multi-item AND-bundles (like "Test Drive" suppressor+scope combos) stay verbatim. |
 | `1` | `WhitelistOnly` | Discard the original field, rebuild it from the override: `includedMods` + `includedModBundles` for `weaponModsInclusive`, `excludedMods` + `excludedModBundles` for `weaponModsExclusive`. |
 | `2` | `NoExpansion` | Keep the original groups verbatim; the override's mods and bundles are still appended. |
 
@@ -264,13 +264,15 @@ Core rules (`hasAncestor` / `properties` / `caliber`) always stack regardless of
 
 ### The `{directChildOf:X}` template
 
-Use this as a `type` value instead of a literal name. At runtime it resolves to the `_name` of whichever node sits directly below `X` in the item's chain. The built-in weapon rule is a single one-liner:
+Use this as a `type` value instead of a literal name. At runtime it resolves to the `_name` of whichever node sits directly below `X` in the item's chain. An item whose parent is `X` itself gets no type from the rule, so no type ever holds just one item by construction. The built-in weapon rule is a single one-liner:
 
 ```jsonc
 { "conditions": { "hasAncestor": "Weapon" }, "type": "{directChildOf:Weapon}" }
 ```
 
 This automatically assigns every weapon to its immediate SPT category (`Pistol` / `AssaultRifle` / `Shotgun` / …) without listing them.
+
+The other `weaponLikeAncestors` (`Knife`, `ThrowWeap`, `Launcher`) are types of their own, and where SPT splits them further each sub-category is a type too: a knife is both `Knife` and `OneHandedShortMelee`, `OneHandedLongMelee` or `TwoHandedMelee`.
 
 ---
 

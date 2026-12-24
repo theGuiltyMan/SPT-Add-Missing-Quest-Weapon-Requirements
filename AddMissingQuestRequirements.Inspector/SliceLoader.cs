@@ -64,13 +64,18 @@ public static class SliceLoader
     /// </summary>
     public static InMemoryItemDatabase LoadItemDatabase()
     {
-        return LoadItemDatabase(ItemsJsonPath, LocaleEnPath);
+        return LoadItemDatabase(ItemsJsonPath, LocaleEnPath, QuestsJsonPath);
     }
 
     /// <summary>
     /// Loads items and locale from explicit file paths into an <see cref="InMemoryItemDatabase"/>.
+    /// Quest and condition text in <paramref name="questsJsonPath"/>'s <c>localization</c> blocks
+    /// wins over the global locale, as it does in the game.
     /// </summary>
-    public static InMemoryItemDatabase LoadItemDatabase(string itemsJsonPath, string localeJsonPath)
+    public static InMemoryItemDatabase LoadItemDatabase(
+        string itemsJsonPath,
+        string localeJsonPath,
+        string questsJsonPath)
     {
         using var itemsStream = File.OpenRead(itemsJsonPath);
         using var itemsDoc = JsonDocument.Parse(itemsStream);
@@ -106,6 +111,7 @@ public static class SliceLoader
         }
 
         var locale = LoadLocale(localeJsonPath);
+        ApplyQuestLocalization(questsJsonPath, locale);
         return new InMemoryItemDatabase(
             nodes,
             localeNames: locale.Names,
@@ -324,6 +330,49 @@ public static class SliceLoader
         }
 
         return bundle;
+    }
+
+    /// <summary>
+    /// SPT 5.0 quests carry their own text in <c>localization.{lang}</c>, keyed like the global
+    /// locale. Condition text exists only there.
+    /// </summary>
+    private static void ApplyQuestLocalization(string questsJsonPath, LocaleBundle bundle)
+    {
+        using var questsStream = File.OpenRead(questsJsonPath);
+        using var questsDoc = JsonDocument.Parse(questsStream);
+
+        foreach (var quest in questsDoc.RootElement.EnumerateObject())
+        {
+            if (!quest.Value.TryGetProperty("localization", out var localization)
+                || localization.ValueKind != JsonValueKind.Object
+                || !localization.TryGetProperty("en", out var texts)
+                || texts.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            foreach (var text in texts.EnumerateObject())
+            {
+                var value = text.Value.ValueKind == JsonValueKind.String ? text.Value.GetString() : null;
+                if (string.IsNullOrEmpty(value))
+                {
+                    continue;
+                }
+
+                var questMatch = QuestLocaleKeyPattern.Match(text.Name);
+                if (questMatch.Success)
+                {
+                    var target = questMatch.Groups[2].Value == "name"
+                        ? bundle.QuestNames
+                        : bundle.QuestDescriptions;
+                    target[questMatch.Groups[1].Value] = value;
+                }
+                else if (ConditionLocaleKeyPattern.IsMatch(text.Name))
+                {
+                    bundle.ConditionDescriptions[text.Name] = value;
+                }
+            }
+        }
     }
 
     private static List<string> ReadStringArray(JsonElement el, string property)

@@ -1027,6 +1027,40 @@ public class WeaponCategorizerTests
         result.WeaponToType["ak47"].Should().Contain("AKM_Group");
     }
 
+    // ── Global exclusions ────────────────────────────────────────────────────
+
+    [Fact]
+    public void Excluded_items_and_types_are_marked_but_stay_in_the_type_maps()
+    {
+        var config = new ModConfig
+        {
+            ExcludedItems = ["AK74"],
+            ExcludedWeaponTypes = ["BoltActionSniperRifle", "NoSuchType"],
+        };
+
+        var result = new WeaponCategorizer(DefaultRules).Categorize(MakeDb(), EmptySettings(), config);
+
+        result.ExcludedWeapons.Contains("ak74").Should().BeTrue("item IDs match case-insensitively");
+        result.ExcludedWeapons.Should().Contain(["sv98", "dvl"]);
+        result.ExcludedWeapons.Should().NotContain(["vss", "ak47"]);
+        result.WeaponTypes["SniperRifle"].Should().BeEquivalentTo(["sv98", "dvl", "vss"]);
+        result.WeaponToType.Should().ContainKey("ak74");
+    }
+
+    [Fact]
+    public void Excluded_type_covers_weapons_typed_by_manual_override()
+    {
+        var settings = new OverriddenSettings
+        {
+            ManualTypeOverrides = new() { ["ak47"] = "Custom" },
+        };
+        var config = new ModConfig { ExcludedWeaponTypes = ["Custom"] };
+
+        var result = new WeaponCategorizer(DefaultRules).Categorize(MakeDb(), settings, config);
+
+        result.ExcludedWeapons.Should().BeEquivalentTo(["ak47"]);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static JsonElement Str(string v) =>

@@ -2,6 +2,9 @@ using System.Text.Json;
 using AddMissingQuestRequirements.Models;
 using AddMissingQuestRequirements.Pipeline.Attachment;
 using AddMissingQuestRequirements.Pipeline.Database;
+using AddMissingQuestRequirements.Pipeline.Quest;
+using AddMissingQuestRequirements.Pipeline.Weapon;
+using AddMissingQuestRequirements.Util;
 using FluentAssertions;
 
 namespace AddMissingQuestRequirements.Tests.Pipeline.Attachment;
@@ -235,5 +238,139 @@ public class AttachmentCategorizerTests
 
         scopeId.Should().NotBeNull("user rule must tag at least one scope in the fixture");
         cat.AttachmentToType[scopeId].Should().Contain("UserScope");
+    }
+}
+
+public sealed class DefaultAttachmentRulesLeafTests
+{
+    // SPT layout: some scopes sit directly under SpecialScope, others one node deeper.
+    //   Mod → FunctionalMod → Sights → SpecialScope → thermal_a, thermal_b (Items)
+    //                                               → NightVision → nvg (Item)
+    private static InMemoryItemDatabase MakeDb() => new(
+    [
+        new ItemNode { Id = "root",      Name = "Item",          ParentId = null,      NodeType = "Node" },
+        new ItemNode { Id = "mod",       Name = "Mod",           ParentId = "root",    NodeType = "Node" },
+        new ItemNode { Id = "fmod",      Name = "FunctionalMod", ParentId = "mod",     NodeType = "Node" },
+        new ItemNode { Id = "sights",    Name = "Sights",        ParentId = "fmod",    NodeType = "Node" },
+        new ItemNode { Id = "special",   Name = "SpecialScope",  ParentId = "sights",  NodeType = "Node" },
+        new ItemNode { Id = "nv",        Name = "NightVision",   ParentId = "special", NodeType = "Node" },
+        new ItemNode { Id = "thermal_a", Name = "scope_thermal_a", ParentId = "special", NodeType = "Item" },
+        new ItemNode { Id = "thermal_b", Name = "scope_thermal_b", ParentId = "special", NodeType = "Item" },
+        new ItemNode { Id = "nvg",       Name = "nvg_goggles",   ParentId = "nv",      NodeType = "Item" },
+    ]);
+
+    [Fact]
+    public void Leaf_directly_under_category_gets_no_type_named_after_itself()
+    {
+        var cat = new AttachmentCategorizer(DefaultAttachmentRules.Rules)
+            .Categorize(MakeDb(), new OverriddenSettings());
+
+        cat.AttachmentToType["thermal_a"].Should()
+            .BeEquivalentTo(["FunctionalMod", "Sights", "SpecialScope"]);
+        cat.AttachmentTypes.Should().NotContainKey("scope_thermal_a");
+        cat.AttachmentTypes.Should().NotContainKey("scope_thermal_b");
+        cat.AttachmentToType["nvg"].Should().Contain("NightVision");
+    }
+
+    [Fact]
+    public void Singletons_directly_under_the_same_category_expand_to_it()
+    {
+        var result = ExpandInclusive(MakeDb(), new OverriddenSettings(), ["thermal_a", "thermal_b"]);
+
+        result.Should().BeEquivalentTo(["thermal_a", "thermal_b", "nvg"]);
+    }
+
+    [Theory]
+    [InlineData("Stock")]
+    [InlineData("Handguard")]
+    [InlineData("Mount")]
+    [InlineData("Magazine")]
+    [InlineData("Barrel")]
+    [InlineData("PistolGrip")]
+    [InlineData("Receiver")]
+    public void Singletons_sharing_only_a_broad_category_stay_verbatim(string category)
+    {
+        var result = ExpandInclusive(MakeBroadDb(category), new OverriddenSettings(), ["part_a", "part_b"]);
+
+        result.Should().BeEquivalentTo(["part_a", "part_b"]);
+    }
+
+    [Fact]
+    public void Broad_category_still_expands_when_an_override_names_it()
+    {
+        var result = ExpandInclusive(
+            MakeBroadDb("Stock"),
+            new OverriddenSettings(),
+            ["part_a"],
+            new QuestOverrideEntry { Id = "q1", IncludedMods = ["Stock"] });
+
+        result.Should().BeEquivalentTo(["part_a", "part_b", "part_c", "part_d"]);
+    }
+
+    [Fact]
+    public void Narrower_custom_type_inside_a_broad_category_still_expands()
+    {
+        var settings = new OverriddenSettings
+        {
+            ManualAttachmentTypeOverrides = new()
+            {
+                ["part_a"] = "HkStock",
+                ["part_b"] = "HkStock",
+                ["part_c"] = "HkStock",
+            }
+        };
+        var result = ExpandInclusive(MakeBroadDb("Stock"), settings, ["part_a", "part_b"]);
+
+        result.Should().BeEquivalentTo(["part_a", "part_b", "part_c"]);
+    }
+
+    //   Mod → GearMod → {category} → part_a … part_d (Items)
+    //                 → Shaft → rod (Item)
+    private static InMemoryItemDatabase MakeBroadDb(string category) => new(
+    [
+        new ItemNode { Id = "root",   Name = "Item",    ParentId = null,   NodeType = "Node" },
+        new ItemNode { Id = "mod",    Name = "Mod",     ParentId = "root", NodeType = "Node" },
+        new ItemNode { Id = "gear",   Name = "GearMod", ParentId = "mod",  NodeType = "Node" },
+        new ItemNode { Id = "cat",    Name = category,  ParentId = "gear", NodeType = "Node" },
+        new ItemNode { Id = "part_a", Name = "part_a",  ParentId = "cat",  NodeType = "Item" },
+        new ItemNode { Id = "part_b", Name = "part_b",  ParentId = "cat",  NodeType = "Item" },
+        new ItemNode { Id = "part_c", Name = "part_c",  ParentId = "cat",  NodeType = "Item" },
+        new ItemNode { Id = "part_d", Name = "part_d",  ParentId = "cat",  NodeType = "Item" },
+        // A sibling category keeps GearMod larger than the category under test, as in the real tree.
+        new ItemNode { Id = "shaft",  Name = "Shaft",   ParentId = "gear", NodeType = "Node" },
+        new ItemNode { Id = "rod",    Name = "rod",     ParentId = "shaft", NodeType = "Item" },
+    ]);
+
+    private static List<string> ExpandInclusive(
+        InMemoryItemDatabase db,
+        OverriddenSettings settings,
+        string[] singletons,
+        QuestOverrideEntry? overrideEntry = null)
+    {
+        var cat = new AttachmentCategorizer(DefaultAttachmentRules.Rules).Categorize(db, settings);
+        var condition = new ConditionNode
+        {
+            Id                  = "c1",
+            ConditionType       = "CounterCreator",
+            Weapon              = [],
+            WeaponModsInclusive = [..singletons.Select(id => new List<string> { id })],
+            WeaponModsExclusive = [],
+        };
+
+        new WeaponModsExpander(cat, NullNameResolver.Instance).Expand(
+            condition,
+            overrideEntry,
+            categorization: new CategorizationResult
+            {
+                WeaponTypes     = new Dictionary<string, IReadOnlySet<string>>(),
+                WeaponToType    = new Dictionary<string, IReadOnlySet<string>>(),
+                CanBeUsedAs     = new Dictionary<string, IReadOnlySet<string>>(),
+                WeaponToCaliber = new Dictionary<string, string>(),
+                KnownItemIds    = new HashSet<string>(),
+            },
+            config: new ModConfig(),
+            logger: NullModLogger.Instance);
+
+        return [..condition.WeaponModsInclusive.Select(g => g.Single())];
     }
 }

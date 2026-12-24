@@ -177,12 +177,14 @@ public static class ReportBuilder
                     .Select(c =>
                     {
                         var before = prePatch.TryGetValue(c, out var pre) ? pre : [];
-                        var (matched, nextBest, nextBestCount) = ComputeTypeMatch(before, cat, config);
                         var caliberFilter = c.WeaponCaliber.Count > 0 ? string.Join(", ", c.WeaponCaliber) : null;
                         var overrideEntry = QuestOverrideResolver.Resolve(settings, quest.Id, c);
                         var expansionModeEnum = overrideEntry?.ExpansionMode ?? ExpansionMode.Auto;
                         var expansionMode = expansionModeEnum.ToString();
-                        var suppressTypeMatch = expansionModeEnum is ExpansionMode.NoExpansion or ExpansionMode.WhitelistOnly;
+                        // QuestPatcher never touches excluded quests, so they have no matched type.
+                        var (matched, nextBest, nextBestCount) = settings.ExcludedQuests.Contains(quest.Id)
+                            ? (null, null, 0)
+                            : ComputeTypeMatch(before, expansionModeEnum, cat, config);
                         var overrideIncluded = overrideEntry?.IncludedWeapons.ToList() ?? [];
                         var overrideExcluded = overrideEntry?.ExcludedWeapons.ToList() ?? [];
 
@@ -205,9 +207,9 @@ public static class ReportBuilder
                             Description = LookupConditionDescription(c, db),
                             Before = before.Select(id => ToWeaponRef(id, db)).ToList(),
                             After = c.Weapon.Select(id => ToWeaponRef(id, db)).ToList(),
-                            MatchedType = suppressTypeMatch ? null : matched,
-                            NextBestType = suppressTypeMatch ? null : nextBest,
-                            NextBestTypeCount = suppressTypeMatch ? 0 : nextBestCount,
+                            MatchedType = matched,
+                            NextBestType = nextBest,
+                            NextBestTypeCount = nextBestCount,
                             ExpansionMode = expansionMode,
                             OverrideMatched = overrideEntry is not null,
                             OverrideIncludedWeapons = overrideIncluded,
@@ -284,35 +286,37 @@ public static class ReportBuilder
         return QuestStatus.Expanded;
     }
 
+    /// <summary>
+    /// The type <see cref="WeaponArrayExpander"/> expanded the condition to (null when it
+    /// didn't type-expand), plus the next-best type when that type covered every weapon.
+    /// </summary>
     private static (string? matchedType, string? nextBestType, int nextBestCount) ComputeTypeMatch(
         IReadOnlyList<string> preWeapons,
+        ExpansionMode mode,
         CategorizationResult cat,
         ModConfig config)
     {
-        if (preWeapons.Count < 2)
+        var choice = WeaponArrayExpander.SelectExpansionType(preWeapons, mode, cat, config, _typeSelector);
+        if (choice is null)
         {
             return (null, null, 0);
         }
 
-        var selector = _typeSelector;
-        var selection = selector.Select(preWeapons, cat.WeaponToType, cat.WeaponTypes, config.ParentTypes);
-        var matched = selection.BestType ?? selection.BestCandidate;
-
         string? nextBestType = null;
         var nextBestCount = 0;
 
-        if (selection.BestType is not null)
+        if (choice.OutlierId is null)
         {
             var nb = cat.WeaponTypes
                 .Select(kvp => (type: kvp.Key, count: preWeapons.Count(id => kvp.Value.Contains(id))))
-                .Where(x => x.count > 0 && x.type != selection.BestType)
+                .Where(x => x.count > 0 && x.type != choice.Type)
                 .OrderByDescending(x => x.count)
                 .FirstOrDefault();
             nextBestType = nb.type;
             nextBestCount = nb.count;
         }
 
-        return (matched, nextBestType, nextBestCount);
+        return (choice.Type, nextBestType, nextBestCount);
     }
 
     private static RuleConditionNode BuildConditionNode(string key, JsonElement value)

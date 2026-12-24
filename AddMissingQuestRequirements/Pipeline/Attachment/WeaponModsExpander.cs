@@ -18,7 +18,8 @@ namespace AddMissingQuestRequirements.Pipeline.Attachment;
 ///
 /// <para><b>Singleton consensus expansion (Auto):</b> when a field has ≥2
 /// singletons sharing a single minimal covering type, expansion emits one
-/// singleton per type member (plus <c>canBeUsedAs</c> aliases). Multi-item
+/// singleton per type member (plus <c>canBeUsedAs</c> aliases), unless the type is
+/// in <see cref="DefaultAttachmentRules.NoAutoExpandTypes"/>. Multi-item
 /// groups are AND bundles and pass through verbatim.</para>
 ///
 /// <para><b>Bundle fields:</b> each bundle is a list of <i>sets</i>
@@ -187,6 +188,12 @@ public sealed class WeaponModsExpander : IConditionExpander
                 }
 
                 if (matched
+                    && sharedType is not null
+                    && DefaultAttachmentRules.NoAutoExpandTypes.Contains(sharedType))
+                {
+                    logger.Debug($"{fieldName}: condition {conditionId} not expanded, '{sharedType}' is too broad to expand automatically.");
+                }
+                else if (matched
                     && sharedType is not null
                     && _attachmentCategorization.AttachmentTypes.TryGetValue(sharedType, out var members))
                 {

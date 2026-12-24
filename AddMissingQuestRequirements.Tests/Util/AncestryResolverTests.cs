@@ -86,6 +86,16 @@ public class AncestryResolverTests
     }
 
     [Fact]
+    public void GetDirectChildOf_returns_null_when_item_sits_directly_under_target()
+    {
+        // ak74's parent is AssaultRifle: no node sits between them, and the item
+        // itself must not stand in for one (that gives every leaf a one-member type).
+        var resolver = new AncestryResolver();
+        var child = resolver.GetDirectChildOf("AssaultRifle", "ak74", MakeDb());
+        child.Should().BeNull();
+    }
+
+    [Fact]
     public void GetAncestors_detects_cycle_and_stops()
     {
         // A→B, B→A (cycle)

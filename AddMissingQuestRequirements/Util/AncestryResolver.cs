@@ -83,7 +83,8 @@ public sealed class AncestryResolver
     /// <summary>
     /// Returns the _name of the ancestor that is a direct child of the node named
     /// <paramref name="targetAncestorName"/> in <paramref name="itemId"/>'s chain, or null if
-    /// <paramref name="targetAncestorName"/> is not in the chain.
+    /// <paramref name="targetAncestorName"/> is not in the chain or is the item's direct parent.
+    /// The item itself never counts: a type named after the item would contain only that item.
     /// </summary>
     public string? GetDirectChildOf(string targetAncestorName, string itemId, IItemDatabase db)
     {
@@ -95,12 +96,6 @@ public sealed class AncestryResolver
             {
                 return ancestors[i].Name;
             }
-        }
-
-        // Also check if the item itself is a direct child of the target
-        if (ancestors.Count > 0 && ancestors[0].Name == targetAncestorName)
-        {
-            return db.Items.TryGetValue(itemId, out var self) ? self.Name : null;
         }
 
         return null;

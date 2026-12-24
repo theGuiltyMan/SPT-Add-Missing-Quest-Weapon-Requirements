@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.0.0
+
+**Breaking**
+- Requires SPT 5.0.x. SPT 4.1 users stay on 3.0.0.
+
+**Fixes**
+- Knives and throwables are again grouped as `Knife` and `ThrowWeap` on SPT 5.0, so melee and grenade quests accept modded knives and grenades. The new SPT 5.0 sub-categories (`OneHandedShortMelee`, `OneHandedLongMelee`, `TwoHandedMelee`, `VolumetricThrowWeapon`) are types too.
+- Updated the shipped quest overrides for SPT 5.0's new weapon requirements. One-Way Ticket accepts only Steyr AUGs and The Punisher - Part 4 only SVD and TKPD rifles, modded versions included. The old override for The Tarkov Import is gone.
+- Added the `AUG` and `TKPD` weapon types. Balancing - Part 1 now accepts only Steyr AUGs.
+- These quests no longer accept weapons their text rules out: Best Job in the World, Dangerous Props, Gendarmerie - Mall Cop, Grenadier, Peacekeeping Mission, Secret Message, Silent Caliber, The Punisher - Part 1, Wet Job - Part 1 and Part 6, Worst Job in the World.
+- District Patrol accepts the VSK-94 again. Hunting Trip and The Tarkov Shooter - Part 6 also accept the MP-18.
+- Akimbo, Demonstration Model, Stirrup, The Art of Explosion and The Punisher - Part 5 now accept matching modded weapons.
+- Bolt-action quests no longer accept modded semi-automatic rifles that are tagged as sniper rifles.
+- Modded suppressors count for The Tarkov Shooter - Part 6 and modded night and thermal scopes for Connections Up North. The Tarkov Shooter - Part 1 (iron sights) now rejects every scope and red dot, modded ones included.
+- Revolver shotguns and revolver grenade launchers no longer count as pistols. If you keep your old `config.jsonc`, remove `"Revolver": "Pistol"` from `parentTypes`.
+- Added the weapon types `AA-12`, `cal_762x51`, `DMR_762x51`, `AR_DMR_762x51`, `frag_grenade` and `signal_device`. The `AR-15` type now includes the M16 and no longer includes the SR-25 and SIG MCX, and `AK-74` no longer includes the AKS-74U. The SAG AK-545 now counts only as `AK-74` and the SAG AK-545 Short only as `AKS-74U`.
+- The debug report and the Inspector show quest and condition descriptions again on SPT 5.0.
+- `excludedItems` and `excludedWeaponTypes` in `config.jsonc` now work: the mod never adds those weapons to a quest. Quests that already list them keep them. If you have old values in these settings, check that you still want them.
+- The debug report and the Inspector show a condition's matched type only when the mod actually expanded it to that type.
+- Added the attachment types `ThermalScope` and `NightVisionScope`. Quests that list several thermal scopes now accept every thermal scope, modded ones included, and the same goes for night vision scopes. Night vision and thermal goggles are not added. Quests that list specific stocks, handguards, mounts, magazines, barrels, pistol grips or receivers still accept only those.
+- Servers running in a language other than English now give quests the same weapons and attachments as English ones. The debug report and the Inspector show item names in English; quest text stays in the game's language.
+
 ## 3.0.0
 
 **Breaking**

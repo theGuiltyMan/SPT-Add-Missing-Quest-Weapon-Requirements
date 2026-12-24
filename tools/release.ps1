@@ -1,14 +1,14 @@
 # End-to-end release workflow:
 #   1. Resolve version (arg, or default from ModMetadata.cs).
 #   2. Cross-check ModMetadata.Version matches requested.
-#   3. Verify local master == origin/master.
+#   3. Verify HEAD == origin/master (the zip is built from HEAD, the release from origin/master).
 #   4. Monotonic check vs latest GitHub release.
 #   5. Run dotnet test (skippable).
 #   6. Build release zip (tools/make-release-zip.ps1).
 #   7. Resolve release notes (arg, CHANGELOG.md section, or --generate-notes).
 #   8. Squash + push to GitHub `public/main` and tag (tools/release-to-public.ps1).
 #   9. Push the annotated tag to forgejo `origin` too.
-#  10. Prompt user to confirm zip upload.
+#  10. Prompt user to confirm zip upload (skipped in -DryRun).
 #  11. Create GitHub Release for the tag and upload the zip as an asset.
 #  12. Print the release URL.
 #
@@ -16,7 +16,9 @@
 #   tools/release.ps1                                   # version from ModMetadata.cs
 #   tools/release.ps1 v2.0.5
 #   tools/release.ps1 v2.0.5 -NotesFile path\to\notes.md
-#   tools/release.ps1 -DryRun                           # walk every step, skip pushes / gh release
+#   tools/release.ps1 -DryRun                           # walk every step, skip pushes / gh release;
+#                                                       # local tag + release-stage branch are removed again
+#   tools/release.ps1 -DryRun -Keep                     # same, but keep that tag + branch for inspection
 #   tools/release.ps1 -SkipTests                        # skip the dotnet test pre-flight
 #   tools/release.ps1 -AllowVersionMismatch             # ModMetadata.Version != requested
 #   tools/release.ps1 -AllowNonMonotonic                # version <= latest GitHub release
@@ -32,6 +34,7 @@ param(
     [string]$NotesFile,
 
     [switch]$DryRun,
+    [switch]$Keep,
     [switch]$SkipTests,
     [switch]$AllowVersionMismatch,
     [switch]$AllowNonMonotonic
@@ -171,23 +174,22 @@ if ($LASTEXITCODE -ne 0) {
     Fail "working tree dirty; commit or stash first"
 }
 
-$currentBranch = (& git -C $RepoRoot symbolic-ref --short HEAD 2>$null)
-if ($LASTEXITCODE -ne 0 -or $currentBranch -ne "master") {
-    Write-Warning "not on master (HEAD is '$currentBranch'); release-to-public will read origin/master regardless, but verify intent"
-}
-
 & git -C $RepoRoot fetch origin master | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Fail "git fetch origin master failed (exit $LASTEXITCODE); cannot trust origin/master sync check"
 }
-$localHead  = (& git -C $RepoRoot rev-parse master).Trim()
+# Tests and the zip build from HEAD; release-to-public publishes origin/master.
+# They only agree when HEAD is exactly origin/master.
+$localHead  = (& git -C $RepoRoot rev-parse HEAD).Trim()
 $originHead = (& git -C $RepoRoot rev-parse origin/master).Trim()
 if ($localHead -ne $originHead) {
-    $ahead  = (& git -C $RepoRoot rev-list --count "origin/master..master").Trim()
-    $behind = (& git -C $RepoRoot rev-list --count "master..origin/master").Trim()
+    $ahead  = (& git -C $RepoRoot rev-list --count "origin/master..HEAD").Trim()
+    $behind = (& git -C $RepoRoot rev-list --count "HEAD..origin/master").Trim()
     Fail @"
-local master out of sync with origin/master (ahead $ahead, behind $behind).
-Releases must ship from a pushed, up-to-date master. Push or rebase first.
+HEAD is not origin/master (ahead $ahead, behind $behind).
+Releases must ship from a pushed, up-to-date master. Fix with:
+  git switch master; git pull --ff-only
+(or push your local commits first if you are ahead).
 "@
 }
 
@@ -218,7 +220,9 @@ if ($LASTEXITCODE -eq 0 -and $latestTag) {
 # ── Step 4: dotnet test pre-flight ────────────────────────────────────────────
 if (-not $SkipTests) {
     Write-Host "==> running dotnet test (use -SkipTests to skip)"
-    & dotnet test --filter "FullyQualifiedName!~Integration" --nologo --verbosity quiet
+    # SptRoot=CHANGE_ME disables the local.props DeployToSptMods target, so the test
+    # build does not copy the mod into the SPT install (duplicate ModGuid vs. the release).
+    & dotnet test --filter "FullyQualifiedName!~Integration" --nologo --verbosity quiet -p:SptRoot=CHANGE_ME
     if ($LASTEXITCODE -ne 0) {
         Fail "dotnet test failed (exit $LASTEXITCODE); release aborted"
     }
@@ -272,9 +276,27 @@ try {
     if ($DryRun) {
         $rtpArgs.DryRun = $true
     }
+    if ($Keep) {
+        $rtpArgs.Keep = $true
+    }
+    # Clear any stale value so only the child script's exit status is read below.
+    $global:LASTEXITCODE = 0
     & $ReleaseToPub @rtpArgs
     if ($LASTEXITCODE -ne 0) {
-        Fail "release-to-public.ps1 aborted; not uploading zip"
+        Fail "release-to-public.ps1 exited with $LASTEXITCODE (declined or failed); nothing pushed to origin, no release created"
+    }
+
+    # Never trust the child's exit code alone: confirm the tag really is on public
+    # before mirroring it to origin or letting `gh release create` run (it would create
+    # a missing tag from the default branch, i.e. the previous release).
+    if (-not $DryRun) {
+        $publicTag = & git -C $RepoRoot ls-remote --tags public "refs/tags/$Version"
+        if ($LASTEXITCODE -ne 0) {
+            Fail "git ls-remote --tags public failed (exit $LASTEXITCODE); cannot confirm $Version is on public"
+        }
+        if (-not $publicTag) {
+            Fail "tag $Version is not on the public remote after release-to-public.ps1; not mirroring or releasing"
+        }
     }
 
     # ── Step 8: mirror tag to forgejo origin ─────────────────────────────────
@@ -290,22 +312,8 @@ try {
     }
 
     # ── Step 9: confirm + create GitHub release ──────────────────────────────
-    Write-Host ""
-    Write-Host "==> tag $Version is now on $RepoSlug; ready to attach zip"
-    Write-Host "    asset: $ZipPath"
-    $userAborted = $false
-    if (-not (Read-YesNo "upload zip to GitHub Release for $Version? [y/N]")) {
-        Write-Host "aborted by user; tag pushed but no release asset uploaded"
-        $userAborted = $true
-    }
-
-    if ($userAborted) {
-        # Intentional clean exit (default 0). The outer `finally` cleans up the temp notes file.
-        return
-    }
-
-    Write-Host ""
     if ($DryRun) {
+        Write-Host ""
         Write-Host "==> [dry-run] would run: gh release create $Version $ZipPath -R $RepoSlug --title $Version"
         if ($resolvedNotesFile) {
             Write-Host "    notes from: $resolvedNotesFile"
@@ -314,6 +322,15 @@ try {
         }
         Write-Host ""
         Write-Host "==> [dry-run] complete; no changes pushed"
+        return
+    }
+
+    Write-Host ""
+    Write-Host "==> tag $Version is now on $RepoSlug; ready to attach zip"
+    Write-Host "    asset: $ZipPath"
+    if (-not (Read-YesNo "upload zip to GitHub Release for $Version? [y/N]")) {
+        # Intentional clean exit (default 0). The outer `finally` cleans up the temp notes file.
+        Write-Host "aborted by user; tag pushed but no release asset uploaded"
         return
     }
 

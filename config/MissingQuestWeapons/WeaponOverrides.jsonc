@@ -2,7 +2,7 @@
   "version": 2,
   "overrideBehaviour": "IGNORE",
   "manualTypeOverrides": {
-    "61f7c9e189e6fb1a5e3ea78d": "12ga,BA_MR_762x54R,MP-shotguns",
+    "61f7c9e189e6fb1a5e3ea78d": "BoltActionSniperRifle",
     "weapon_striker_12": "12ga",
     "weapon_JAK12_12ga_MASSIVESOFT": "12ga",
     "weapon_AA12_12ga_MASSIVESOFT": "12ga",
@@ -14,7 +14,7 @@
     "57f4c844245977379d5c14d1": "russian_smg_pistol",
     "64748cb8de82c85eaf0a273a": "PumpActionShotgun,Shotgun",
     "5580223e4bdc2d1c128b457f": "PumpActionShotgun,Shotgun",
-    "60db29ce99594040e04c4a27": "Shotgun,Revolver",
+    "60db29ce99594040e04c4a27": "Shotgun",
     "57c44b372459772d2b39b8ce": "AssaultCarbine,AssaultRifle",
     "639af924d0446708ee62294e": "GrenadeLauncher",
     "639c3fbbd0446708ee622ee9": "GrenadeLauncher",
@@ -286,6 +286,48 @@
   ],
   "customTypeRules": [
     {
+      "comment": "Fragmentation hand grenades.",
+      "conditions": { "properties": { "ThrowType": "frag_grenade" } },
+      "type": "frag_grenade",
+      "alsoAs": []
+    },
+    {
+      "comment": "Signal flares and signal pistols. They sit under the GrenadeLauncher node but are not grenade launchers.",
+      "conditions": { "hasAncestor": "GrenadeLauncher", "nameMatches": "\\b(signal|flare)\\b" },
+      "type": "signal_device",
+      "applyToManualOverrides": true
+    },
+    {
+      "comment": "7.62x51 marksman rifles, without bolt-actions.",
+      "conditions": { "caliber": "Caliber762x51", "hasAncestor": "MarksmanRifle" },
+      "type": "DMR_762x51",
+      "alsoAs": []
+    },
+    {
+      "comment": "7.62x51 assault rifles and marksman rifles.",
+      "conditions": { "caliber": "Caliber762x51", "or": [ { "hasAncestor": "AssaultRifle" }, { "hasAncestor": "MarksmanRifle" } ] },
+      "type": "AR_DMR_762x51",
+      "alsoAs": []
+    },
+    {
+      "comment": "Every 7.62x51 weapon.",
+      "conditions": { "caliber": "Caliber762x51" },
+      "type": "cal_762x51",
+      "alsoAs": []
+    },
+    {
+      "comment": "AA-12 family, including modded variants with a manual type override.",
+      "conditions": { "nameMatches": "\\b(AA-12|Assault-12)\\b" },
+      "type": "AA-12",
+      "applyToManualOverrides": true
+    },
+    {
+      "comment": "Revolver pistols count as pistols. Revolver shotguns and launchers do not.",
+      "conditions": { "hasAncestor": "RevolverPistol" },
+      "type": "Pistol",
+      "alsoAs": []
+    },
+    {
       "comment": "Migrated from CustomCategories 'AKM'",
       "conditions": {
         "nameMatches": "\\b(AKM|AK-1|VPO|Draco)\\w*",
@@ -297,7 +339,7 @@
     {
       "comment": "Migrated from CustomCategories 'AKS-74U'",
       "conditions": {
-        "nameMatches": "\\b(AKS-74U|SAG AK-545)\\w*"
+        "nameMatches": "\\b(AKS-74U|SAG AK-545 Short)\\w*"
       },
       "type": "AKS-74U",
       "alsoAs": []
@@ -313,27 +355,12 @@
     {
       "comment": "Migrated from CustomCategories 'AK-74'",
       "conditions": {
-        "nameMatches": "\\b(AK-74|AKS-74|SAG AK-545|Saiga SGL31|Saiga MK Ver. 030)\\w*",
+        "nameMatches": "\\b(AK-74|AKS-74|SAG AK-545(?! Short)|Saiga SGL31|Saiga MK Ver. 030)\\w*",
         "not": {
           "nameMatches": "(\\b(AKS-74U)\\w*)"
         }
       },
       "type": "AK-74",
-      "alsoAs": []
-    },
-    {
-      "comment": "Migrated from CustomCategories 'AR-15'",
-      "conditions": {
-        "or": [
-          {
-            "nameMatches": "\\b(AR-15|M4A1|ATL-15)\\w*"
-          },
-          {
-            "descriptionMatches": "\\b(AR-15|M4A1|ATL-15)\\w*"
-          }
-        ]
-      },
-      "type": "AR-15",
       "alsoAs": []
     },
     {
@@ -1066,7 +1093,7 @@
     {
       "comment": "Migrated from CustomCategories 'AKS-74U'",
       "conditions": {
-        "nameMatches": "\\b(AKS-74U|SAG AK-545)\\w*"
+        "nameMatches": "\\b(AKS-74U|SAG AK-545 Short)\\w*"
       },
       "type": "AKS-74U",
       "alsoAs": []
@@ -1146,7 +1173,8 @@
     {
       "comment": "Migrated from CustomCategories 'AK-74'",
       "conditions": {
-        "nameMatches": "\\b(AK-74|AKS-74|SAG AK-545|Saiga SGL31|Saiga MK Ver. 030|AN-94|AEK-971)\\w*",
+        "nameMatches": "\\b(AK-74|AKS-74|SAG AK-545(?! Short)|Saiga SGL31|Saiga MK Ver. 030|AN-94|AEK-971)\\w*",
+        "not": { "nameMatches": "(\\b(AKS-74U)\\w*)" },
         "or": [
           {
             "hasAncestor": "AssaultRifle"
@@ -1169,7 +1197,7 @@
           {
             "or": [
               {
-                "nameMatches": "\\b(AR-15|M4A|ATL-15|Wages|ADAR|TX-15)\\w*"
+                "nameMatches": "\\b(AR-15|M4A|M16|ATL-15|Wages|ADAR|TX-15)\\w*"
               },
               {
                 "descriptionMatches": "\\b(AR-15|M4A|ATL-15|Wages|ADAR|TX-15)\\w*"
@@ -1306,6 +1334,18 @@
       },
       "type": "SVD",
       "alsoAs": []
+    },
+    {
+      "comment": "Steyr AUG family, including modded variants with a manual type override.",
+      "conditions": { "nameMatches": "\\bAUG\\b" },
+      "type": "AUG",
+      "applyToManualOverrides": true
+    },
+    {
+      "comment": "TKPD carbine family.",
+      "conditions": { "nameMatches": "\\bTKPD\\b" },
+      "type": "TKPD",
+      "applyToManualOverrides": true
     },
     {
       "comment": "Migrated from CustomCategories 'cal_9x19'",

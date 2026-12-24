@@ -90,6 +90,73 @@ public class DefaultWeaponRuleFactoryTests
         rules[2].Type.Should().Be("Lonely");
     }
 
+    // SPT 5.0 tree shapes:
+    //   Knife (Node) → OneHandedShortMelee (Node) → finka (Item)
+    //                → TwoHandedMelee (Node)      → labrys (Item)
+    //   ThrowWeap (Node) → f1 (Item)                         — direct leaf
+    //                    → VolumetricThrowWeapon (Node) → cs (Item)
+    private static InMemoryItemDatabase BuildSpt50Db() => InMemoryItemDatabase.FromItemsOnly(
+        new Dictionary<string, ItemNode>
+        {
+            ["root"]   = new() { Id = "root",   Name = "Item",                  NodeType = "Node" },
+            ["weap"]   = new() { Id = "weap",   Name = "Weapon",                ParentId = "root",  NodeType = "Node" },
+            ["ar"]     = new() { Id = "ar",     Name = "AssaultRifle",          ParentId = "weap",  NodeType = "Node" },
+            ["m4a1"]   = new() { Id = "m4a1",   Name = "M4A1",                  ParentId = "ar",    NodeType = "Item" },
+            ["knife"]  = new() { Id = "knife",  Name = "Knife",                 ParentId = "root",  NodeType = "Node" },
+            ["short"]  = new() { Id = "short",  Name = "OneHandedShortMelee",   ParentId = "knife", NodeType = "Node" },
+            ["finka"]  = new() { Id = "finka",  Name = "finka",                 ParentId = "short", NodeType = "Item" },
+            ["two"]    = new() { Id = "two",    Name = "TwoHandedMelee",        ParentId = "knife", NodeType = "Node" },
+            ["labrys"] = new() { Id = "labrys", Name = "labrys",                ParentId = "two",   NodeType = "Item" },
+            ["throw"]  = new() { Id = "throw",  Name = "ThrowWeap",             ParentId = "root",  NodeType = "Node" },
+            ["f1"]     = new() { Id = "f1",     Name = "weapon_grenade_f1",     ParentId = "throw", NodeType = "Item" },
+            ["vol"]    = new() { Id = "vol",    Name = "VolumetricThrowWeapon", ParentId = "throw", NodeType = "Node" },
+            ["cs"]     = new() { Id = "cs",     Name = "cs_gas",                ParentId = "vol",   NodeType = "Item" },
+        });
+
+    [Fact]
+    public void NonRootAncestor_WithSubtree_KeepsItsOwnTypeAlongsideSubtypes()
+    {
+        var db = BuildSpt50Db();
+        var rules = DefaultWeaponRuleFactory.Build(db, ["Weapon", "Knife", "ThrowWeap"]);
+        var result = new WeaponCategorizer(rules)
+            .Categorize(db, new OverriddenSettings(), new ModConfig());
+
+        result.WeaponToType["finka"].Should().Contain(["Knife", "OneHandedShortMelee"]);
+        result.WeaponToType["labrys"].Should().Contain(["Knife", "TwoHandedMelee"]);
+        result.WeaponTypes["Knife"].Should().BeEquivalentTo(["finka", "labrys"]);
+
+        result.WeaponToType["cs"].Should().Contain(["ThrowWeap", "VolumetricThrowWeapon"]);
+        result.WeaponTypes["ThrowWeap"].Should().BeEquivalentTo(["f1", "cs"]);
+    }
+
+    [Fact]
+    public void Item_directly_under_ancestor_gets_no_type_named_after_itself()
+    {
+        // f1 sits directly under ThrowWeap, so {directChildOf:ThrowWeap} has no
+        // node to resolve to. It must not fall back to the item's own name.
+        var db = BuildSpt50Db();
+        var rules = DefaultWeaponRuleFactory.Build(db, ["Weapon", "Knife", "ThrowWeap"]);
+        var result = new WeaponCategorizer(rules)
+            .Categorize(db, new OverriddenSettings(), new ModConfig());
+
+        result.WeaponTypes.Should().NotContainKey("weapon_grenade_f1");
+        result.WeaponToType["f1"].Should().BeEquivalentTo(["ThrowWeap"]);
+    }
+
+    [Fact]
+    public void WeaponRoot_WithSubtree_GetsNoLiteralWeaponType()
+    {
+        // A literal "Weapon" type would cover every firearm, so any mixed-category
+        // condition would expand to all of them.
+        var db = BuildSpt50Db();
+        var rules = DefaultWeaponRuleFactory.Build(db, ["Weapon", "Knife", "ThrowWeap"]);
+        var result = new WeaponCategorizer(rules)
+            .Categorize(db, new OverriddenSettings(), new ModConfig());
+
+        result.WeaponTypes.Should().NotContainKey("Weapon");
+        result.WeaponToType["m4a1"].Should().Contain("AssaultRifle");
+    }
+
     [Fact]
     public void EmptyAncestors_StillSurfacesPropertyDefaults()
     {

@@ -46,4 +46,39 @@ public sealed class InspectorLoaderTests
         Directory.GetFiles(otherMqw).Order().Should().Equal(filesBefore);
         File.ReadAllBytes(legacyPath).Should().Equal(legacyBefore);
     }
+
+    [Fact]
+    public void Quest_text_from_the_quest_itself_wins_over_the_global_locale()
+    {
+        // SPT 5.0 keeps condition text only in the quest's own `localization` block.
+        // Values copied from One-Way Ticket in the 5.0.0 quests.json.
+        using var fx = new InspectorFixture();
+        File.WriteAllText(Path.Combine(fx.DbPath, "quests.json"), """
+            {
+                "5a03153686f77442d90e2171": {
+                    "_id": "5a03153686f77442d90e2171",
+                    "conditions": {},
+                    "localization": {
+                        "en": {
+                            "5a03153686f77442d90e2171 name": "One-Way Ticket",
+                            "5c9a17c686f7747dbe2da3c1": "Eliminate any target with headshots using a Steyr AUG on Factory"
+                        }
+                    }
+                }
+            }
+            """);
+        File.WriteAllText(Path.Combine(fx.DbPath, "locale_en.json"), """
+            {
+                "5a03153686f77442d90e2171 name": "Stale global name",
+                "5a03153686f77442d90e2171 description": "Global description"
+            }
+            """);
+
+        var loaded = InspectorLoader.Load(fx.Config, fx.Logger);
+
+        loaded.ItemDb.GetConditionDescription("5c9a17c686f7747dbe2da3c1")
+            .Should().Be("Eliminate any target with headshots using a Steyr AUG on Factory");
+        loaded.ItemDb.GetQuestName("5a03153686f77442d90e2171").Should().Be("One-Way Ticket");
+        loaded.ItemDb.GetQuestDescription("5a03153686f77442d90e2171").Should().Be("Global description");
+    }
 }

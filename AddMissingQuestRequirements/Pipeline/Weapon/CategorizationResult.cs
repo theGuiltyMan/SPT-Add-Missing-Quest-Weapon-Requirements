@@ -26,6 +26,11 @@ public sealed class CategorizationResult : IItemCategorization
     /// in DB at all) from merely-uncategorized weapons (in DB, but no rule matched).</summary>
     public required IReadOnlySet<string> KnownItemIds { get; init; }
 
+    /// <summary>Weapon IDs the expander must never add to a condition, from
+    /// <c>excludedItems</c> and <c>excludedWeaponTypes</c>. These weapons stay in the type maps,
+    /// so type selection and type-name lookups behave as if nothing were excluded.</summary>
+    public IReadOnlySet<string> ExcludedWeapons { get; init; } = new HashSet<string>();
+
     // Explicit interface implementation for IItemCategorization
     IReadOnlyDictionary<string, IReadOnlySet<string>> IItemCategorization.ItemToType => WeaponToType;
     IReadOnlyDictionary<string, IReadOnlySet<string>> IItemCategorization.TypeToItems => WeaponTypes;

@@ -20,9 +20,11 @@ public sealed class ModConfig : IVersionedConfig
     [JsonPropertyName("parentTypes")]
     public Dictionary<string, string> ParentTypes { get; init; } = [];
 
+    /// <summary>Weapon IDs (case-insensitive) the mod never adds to a quest.</summary>
     [JsonPropertyName("excludedItems")]
     public List<string> ExcludedItems { get; init; } = [];
 
+    /// <summary>Weapon types whose members the mod never adds to a quest, even through another type.</summary>
     [JsonPropertyName("excludedWeaponTypes")]
     public List<string> ExcludedWeaponTypes { get; init; } = [];
 

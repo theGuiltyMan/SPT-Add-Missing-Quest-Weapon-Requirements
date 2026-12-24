@@ -4,7 +4,7 @@ Guidance for AI coding assistants (Claude Code, GitHub Copilot, etc.) working in
 
 ## Project Overview
 
-**AddMissingQuestRequirements** is a C# server-side mod for SPT 4.1. At server startup it scans every installed mod for a `MissingQuestWeapons/` config folder, categorizes every weapon and attachment in the SPT item database by type, and rewrites quest conditions that list specific weapon IDs so they also accept every modded weapon of the same type. The same pipeline runs via a standalone **Inspector** CLI for offline iteration against an exported DB slice.
+**AddMissingQuestRequirements** is a C# server-side mod for SPT 5.0. At server startup it scans every installed mod for a `MissingQuestWeapons/` config folder, categorizes every weapon and attachment in the SPT item database by type, and rewrites quest conditions that list specific weapon IDs so they also accept every modded weapon of the same type. The same pipeline runs via a standalone **Inspector** CLI for offline iteration against an exported DB slice.
 
 Ancestry: a rewrite of an upstream TypeScript mod of the same name. The C# version inherits the TS design's behavioural rules (see §Key Behavioural Rules) and extends them (see §Improvements).
 
@@ -43,7 +43,7 @@ Two modes, one binary:
 
 Every SPT C# mod follows these conventions.
 
-Targets SPT 4.1.x (`SPTarkov.*` 4.1.2 packages, net10.0). The 4.0 line stays on the released 2.x builds.
+Targets SPT 5.0.x (`SPTushonka.*` 5.0.0 packages, net10.0; assemblies and namespaces are still `SPTarkov.*`). SPT 4.1 stays on the released 3.x builds, SPT 4.0 on 2.x.
 
 **Mod metadata**: one `record ModMetadata : IModMetadata` per project, with `ModGuid`, `Name`, `Author`, `Version`, and `SptVersion` range.
 
@@ -54,7 +54,7 @@ Targets SPT 4.1.x (`SPTarkov.*` 4.1.2 packages, net10.0). The 4.0 line stays on 
 **Injected services** used by this mod:
 - `TemplateTable` (`SPTarkov.Server.Core.Models.Spt.Tables`) → `.Items` (item DB), `.Quests` (quest DB).
 - `ISptLogger<T>` (`SPTarkov.Common.Models.Logging`) → structured logging. Wrapped by `SptModLogger<T>` so the pipeline can stay on the domain-only `IModLogger` surface.
-- `LocaleService` (`SPTarkov.Server.Core.Services.Locales`) → item + quest locale lookup (names and descriptions).
+- `LocaleService` (`SPTarkov.Server.Core.Services.Locales`) → item + quest locale lookup (names and descriptions). Item text always comes from the `en` locale first, falling back to the game locale (`Spt/ItemLocale.cs`), because rules and aliases are written against English names; quest text follows the game locale (`gameLocale` in SPT's `locale.json`, default `system`).
 - `ModHelper` (`SPTarkov.Server.Core.Helpers.Server`) → `GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly())` for the mod's install path.
 
 JSONC config files are parsed through `Util/JsoncReader.cs` + `Config/ConfigLoader.cs`, which wrap `System.Text.Json` with `JsonCommentHandling.Skip` + `AllowTrailingCommas` and then run the version-migration chain. `ModHelper.GetJsonDataFromFile` is NOT JSONC-safe.
@@ -66,7 +66,7 @@ JSONC config files are parsed through `Util/JsoncReader.cs` + `Config/ConfigLoad
 Runs once during `IOnLoad.OnLoadAsync()`. See `AddMissingQuestRequirements/Spt/AddMissingQuestRequirementsLoader.cs`.
 
 1. **OverrideReader** (`Pipeline/Override/`) — discovers every mod directory with a `MissingQuestWeapons/` folder, reads `QuestOverrides.jsonc`, `WeaponOverrides.jsonc`, `AttachmentOverrides.jsonc`, and merges them via the `OverrideBehaviour` system. Emits an `OverriddenSettings` container consumed by the other phases.
-2. **WeaponCategorizer** / **AttachmentCategorizer** (`Pipeline/Weapon/`, `Pipeline/Attachment/`) — walk the item DB filtered by `weaponLikeAncestors` (weapons) or `Mod` ancestry (attachments), run the rule engine, apply `manualTypeOverrides`, and build the short-name alias map. Default rules for weapons come from `DefaultWeaponRuleFactory.Build(itemDb, config.WeaponLikeAncestors)` — one rule per ancestor, either `{directChildOf:A}` when `A` has a subtree (Weapon → AssaultRifle → …) or literal `A` when items are direct children (Knife, ThrowWeap, Launcher).
+2. **WeaponCategorizer** / **AttachmentCategorizer** (`Pipeline/Weapon/`, `Pipeline/Attachment/`) — walk the item DB filtered by `weaponLikeAncestors` (weapons) or `Mod` ancestry (attachments), run the rule engine, apply `manualTypeOverrides`, and build the short-name alias map. Default rules for weapons come from `DefaultWeaponRuleFactory.Build(itemDb, config.WeaponLikeAncestors)` — per ancestor `A`, a `{directChildOf:A}` rule when `A` has a subtree (Weapon → AssaultRifle, Knife → OneHandedShortMelee, ThrowWeap → VolumetricThrowWeapon), plus a literal `A` rule so the whole category stays one type (Knife, ThrowWeap, Launcher). The firearm root `Weapon` gets no literal rule: a `Weapon` type would cover every firearm and expand any mixed-category condition to all of them.
 3. **QuestPatcher** (`Pipeline/Quest/`) — iterates every `CounterCreator` condition. For each sub-condition it dispatches to every registered `IConditionExpander` (`WeaponArrayExpander`, `WeaponModsExpander`). Expanders mutate in place and don't coordinate.
 
 Adding a new expandable condition field is one new `IConditionExpander` + a registration in `QuestPatcher`'s constructor list in `AddMissingQuestRequirementsLoader.OnLoadAsync`. The patcher core loop stays unchanged.
@@ -138,7 +138,7 @@ Condition keys (registered in `Pipeline/Rules/RuleConditions/ConditionFactory.cs
 
 User-authored regex is wrapped in `RegexGuard` (`Pipeline/Rules/RuleConditions/RegexGuard.cs`) with a 500ms `MatchTimeout` and a catching `IsMatchSafe` — pathological patterns degrade to a non-match instead of hanging startup.
 
-The catch-all template `{directChildOf:X}` resolves at runtime to the `_name` of whichever node sits directly below `X` in the item's chain — auto-covers new SPT weapon categories without a config change.
+The catch-all template `{directChildOf:X}` resolves at runtime to the `_name` of whichever node sits directly below `X` in the item's chain — auto-covers new SPT weapon categories without a config change. An item whose parent is `X` gets no type from that rule: resolving to the item's own name would make a one-member type, and those block the same-type singleton gate in mod-group expansion.
 
 `DefaultAttachmentRules` ships two rule classes:
 
@@ -158,11 +158,12 @@ Custom categories are first-class: a type named `"AKM"` produced by a user rule 
 - **`Auto` (default)**:
   - Partition groups into singletons (`Count == 1`) and multi-item bundles (`Count >= 2`).
   - Multi-item bundles pass through verbatim — they're authored AND-bundles and must not be broadened.
-  - Singletons expand only if both gates pass:
+  - Singletons expand only if all gates pass:
     1. There are at least 2 singletons in the field (lone singleton → verbatim, mirrors `WeaponArrayExpander.Count >= 2`).
     2. Every singleton's minimal covering type is identical (strict match; catch-all ancestors like `Muzzle` don't count as a shared type).
-  - When both gates pass, emit one singleton group per member of the shared type, plus `canBeUsedAs` aliases per emitted ID.
-  - When either gate fails, emit singletons verbatim.
+    3. That type is not in `DefaultAttachmentRules.NoAutoExpandTypes` (`Stock`, `Handguard`, `Mount`, `Magazine`, `Barrel`, `PistolGrip`, `Receiver`). These hold 100+ items each, and two listed stocks don't mean "any stock". Overrides can still name them, and narrower custom types inside them still expand.
+  - When all gates pass, emit one singleton group per member of the shared type, plus `canBeUsedAs` aliases per emitted ID.
+  - When any gate fails, emit singletons verbatim.
 - **`NoExpansion`**: every original group verbatim. Override appends still apply (see below).
 - **`WhitelistOnly`**: original field discarded; rebuilt from override-side append-only sources (`includedMods` + `includedModBundles` for the inclusive field; `excludedMods` + `excludedModBundles` for the exclusive field).
 
@@ -221,8 +222,9 @@ These were the reasons for the rewrite and are all shipped today.
 
 - **Weapon field:** single-weapon conditions (`Count == 1`) are never expanded by type. Whitelist (`includedWeapons`) and `canBeUsedAs` still apply. Mirrored by `WeaponArrayExpander.Count >= 2`.
 - **Weapon processing order** within a condition: type expansion → whitelist additions → `canBeUsedAs` aliases → blacklist (`excludedWeapons`) removals. Blacklist always runs last.
+- **Global exclusions:** `ModConfig.excludedItems` and `excludedWeaponTypes` (any weapon that has a listed type) are add-only filters on the `weapon` field. `WeaponArrayExpander` never adds those weapons, whether by type, `includedWeapons` or alias, and treats ones the condition already lists like any other weapon. They stay in the type maps: removing them there would change type selection and turn type names in overrides into literal IDs. A condition the exclusions would empty is left unchanged with a warning.
 - **`NoExpansion` mode:** Under `NoExpansion`, type expansion is suppressed but the full processing order still applies — `includedWeapons` are appended, `excludedWeapons` are applied after additions, and `canBeUsedAs` aliases still resolve. This mirrors the mod side: `NoExpansion` on `weaponModsInclusive` / `weaponModsExclusive` preserves original groups but still appends `includedMods`.
-- **Mod fields:** see §Mod-group expansion. Multi-item groups are AND-bundles and are preserved verbatim; singleton expansion fires only with ≥2 singletons sharing the same minimal type.
+- **Mod fields:** see §Mod-group expansion. Multi-item groups are AND-bundles and are preserved verbatim; singleton expansion fires only with ≥2 singletons sharing the same minimal type, and never for the broad types in `NoAutoExpandTypes`.
 - **Unknown IDs** follow `ModConfig.UnknownWeaponHandling`: `Strip` removes with a warning; `KeepInDb` keeps IDs present in the item DB silently and strips others with a warning; `KeepAll` keeps everything silently.
 - **`canBeUsedAs` alias expansion:** after the alias map is built, a second pass cross-links all transitive group members.
 - **`includeParentCategories: true` (default):** a weapon appears in both its restrictive type and every `parentTypes` ancestor (e.g. a bolt-action sniper is tagged `BoltActionSniperRifle` and `SniperRifle`). Manual-override types walk the parent chain too.

@@ -35,6 +35,24 @@ public static class DefaultAttachmentRules
         "Receiver",
     ];
 
+    /// <summary>
+    /// Categories too broad to be an automatic expansion target: a quest listing two
+    /// specific stocks doesn't mean "any stock". SPT has no nodes below these (bar
+    /// CylinderMagazine), so they are the smallest type of nearly every item they hold.
+    /// They stay in the type maps, so overrides can still name them (<c>includedMods</c>),
+    /// and a narrower custom type still expands.
+    /// </summary>
+    public static readonly IReadOnlySet<string> NoAutoExpandTypes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Stock",
+        "Handguard",
+        "Mount",
+        "Magazine",
+        "Barrel",
+        "PistolGrip",
+        "Receiver",
+    };
+
     public static readonly TypeRule[] Rules =
     [
         ..Ancestors.Select(ancestor => new TypeRule

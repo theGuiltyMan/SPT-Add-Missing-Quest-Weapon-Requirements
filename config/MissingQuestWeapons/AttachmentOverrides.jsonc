@@ -30,5 +30,30 @@
     "(Sand)",
     "(Khaki)",
     "(Red)"
+  ],
+
+  // Weapon-mounted thermal and night vision scopes. Both sit directly under SPT's
+  // SpecialScope node, next to the NightVision / ThermalVision nodes that hold head-worn
+  // goggles, so the structural SpecialScope type mixes all three. These types split them
+  // by name and leave the goggles out.
+  "customTypeRules": [
+    {
+      "comment": "Thermal scopes and sights, without head-worn thermal goggles.",
+      "conditions": {
+        "hasAncestor": "SpecialScope",
+        "nameMatches": "\\bthermal\\b",
+        "not": { "or": [ { "hasAncestor": "NightVision" }, { "hasAncestor": "ThermalVision" } ] }
+      },
+      "type": "ThermalScope"
+    },
+    {
+      "comment": "Night vision scopes, without head-worn night vision goggles.",
+      "conditions": {
+        "hasAncestor": "SpecialScope",
+        "nameMatches": "\\bnight vision\\b",
+        "not": { "or": [ { "hasAncestor": "NightVision" }, { "hasAncestor": "ThermalVision" } ] }
+      },
+      "type": "NightVisionScope"
+    }
   ]
 }

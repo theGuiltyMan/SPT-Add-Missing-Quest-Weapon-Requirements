@@ -53,6 +53,14 @@ public sealed class DbExporterLoader(
         Converters = { new MongoIdConverter() }
     };
 
+    // items.json holds item enum props (ThrowType, RepairStrategyTypes, ...) as names, and
+    // the Inspector's rules match those. quests.json holds its unattributed enums (status,
+    // areaType) as numbers, so the string converter applies to items only.
+    private static readonly JsonSerializerOptions _itemWriteOptions = new(_writeOptions)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
     public async Task OnLoadAsync(CancellationToken cancellationToken)
     {
         var modDir = modHelper.GetAbsolutePathToModFolder(Assembly.GetExecutingAssembly());
@@ -65,7 +73,7 @@ public sealed class DbExporterLoader(
         }
 
         var config = JsonSerializer.Deserialize<ExporterConfig>(
-            await File.ReadAllTextAsync(configPath)) ?? new ExporterConfig();
+            await File.ReadAllTextAsync(configPath, cancellationToken)) ?? new ExporterConfig();
 
         if (!config.Enabled)
         {
@@ -87,7 +95,7 @@ public sealed class DbExporterLoader(
             var itemsPath = Path.Combine(config.OutputPath, "items.json");
             await using (var itemsStream = File.Create(itemsPath))
             {
-                await JsonSerializer.SerializeAsync(itemsStream, templateTable.Items, _writeOptions);
+                await JsonSerializer.SerializeAsync(itemsStream, templateTable.Items, _itemWriteOptions, cancellationToken);
             }
 
             logger.Info($"[SptDbExporter] Wrote {templateTable.Items.Count} items → {itemsPath}");
@@ -96,7 +104,7 @@ public sealed class DbExporterLoader(
             var questsPath = Path.Combine(config.OutputPath, "quests.json");
             await using (var questsStream = File.Create(questsPath))
             {
-                await JsonSerializer.SerializeAsync(questsStream, templateTable.Quests, _writeOptions);
+                await JsonSerializer.SerializeAsync(questsStream, templateTable.Quests, _writeOptions, cancellationToken);
             }
 
             logger.Info($"[SptDbExporter] Wrote {templateTable.Quests.Count} quests → {questsPath}");
@@ -109,12 +117,12 @@ public sealed class DbExporterLoader(
 
             await using (var localeStream = File.Create(localePath))
             {
-                await JsonSerializer.SerializeAsync(localeStream, enLocale, _writeOptions);
+                await JsonSerializer.SerializeAsync(localeStream, enLocale, _writeOptions, cancellationToken);
             }
 
             logger.Info($"[SptDbExporter] Wrote {enLocale.Count} locale entries → {localePath}");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.Warning($"[SptDbExporter] Failed to write exported files: {ex.Message}");
         }

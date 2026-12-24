@@ -444,4 +444,131 @@ public class WeaponArrayExpanderTests
             ["weapon_a", "weapon_b", "weapon_c"],
             because: "NoExpansion without includes/excludes is a regression guard — list must be untouched");
     }
+
+    // ── Global exclusions (excludedItems / excludedWeaponTypes) ──────────────
+
+    /// <summary>
+    /// Pistol = pm, tt, rhino, python; Revolver = rhino, python; Rifle = ak.
+    /// Both revolvers are globally excluded. tt aliases to python; python aliases to ak.
+    /// </summary>
+    private static CategorizationResult MakeCatWithExcludedRevolvers()
+    {
+        return new CategorizationResult
+        {
+            WeaponTypes = new Dictionary<string, IReadOnlySet<string>>
+            {
+                ["Pistol"]   = new HashSet<string> { "pm", "tt", "rhino", "python" },
+                ["Revolver"] = new HashSet<string> { "rhino", "python" },
+                ["Rifle"]    = new HashSet<string> { "ak", "m4" },
+            },
+            WeaponToType = new Dictionary<string, IReadOnlySet<string>>
+            {
+                ["pm"]     = new HashSet<string> { "Pistol" },
+                ["tt"]     = new HashSet<string> { "Pistol" },
+                ["rhino"]  = new HashSet<string> { "Pistol", "Revolver" },
+                ["python"] = new HashSet<string> { "Pistol", "Revolver" },
+                ["ak"]     = new HashSet<string> { "Rifle" },
+                ["m4"]     = new HashSet<string> { "Rifle" },
+            },
+            CanBeUsedAs = new Dictionary<string, IReadOnlySet<string>>
+            {
+                ["tt"]     = new HashSet<string> { "python" },
+                ["python"] = new HashSet<string> { "ak" },
+            },
+            WeaponToCaliber = new Dictionary<string, string>(),
+            KnownItemIds    = new HashSet<string> { "pm", "tt", "rhino", "python", "ak", "m4" },
+            ExcludedWeapons = new HashSet<string> { "rhino", "python" },
+        };
+    }
+
+    private static List<string> ExpandWithExcludedRevolvers(
+        List<string> weapons,
+        QuestOverrideEntry? entry = null,
+        ModConfig? config = null,
+        IModLogger? logger = null)
+    {
+        var condition = new ConditionNode
+        {
+            Id            = "c1",
+            ConditionType = "CounterCreator",
+            Weapon        = weapons,
+        };
+
+        MakeExpander().Expand(
+            condition,
+            entry,
+            MakeCatWithExcludedRevolvers(),
+            config ?? DefaultConfig(),
+            logger ?? NullModLogger.Instance);
+
+        return condition.Weapon;
+    }
+
+    [Fact]
+    public void Excluded_weapon_is_not_added_by_type_expansion()
+    {
+        // Pistol also holds both revolvers, and python is an alias of tt.
+        ExpandWithExcludedRevolvers(["pm", "tt"]).Should().BeEquivalentTo(["pm", "tt"]);
+    }
+
+    [Theory]
+    [InlineData(UnknownWeaponHandling.Strip)]
+    [InlineData(UnknownWeaponHandling.KeepAll)]
+    public void Excluded_weapon_already_listed_is_kept(UnknownWeaponHandling handling)
+    {
+        var logger = new CapturingModLogger();
+
+        var result = ExpandWithExcludedRevolvers(
+            ["pm", "rhino"],
+            config: new ModConfig { UnknownWeaponHandling = handling },
+            logger: logger);
+
+        result.Should().BeEquivalentTo(["pm", "tt", "rhino"]);
+        logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Excluded_weapon_already_listed_still_blocks_a_mixed_condition()
+    {
+        ExpandWithExcludedRevolvers(["ak", "m4", "rhino"]).Should().BeEquivalentTo(["ak", "m4", "rhino"]);
+    }
+
+    [Theory]
+    [InlineData("Revolver")]
+    [InlineData("python")]
+    public void Excluded_weapon_is_not_added_by_included_weapons(string included)
+    {
+        // Neither the excluded weapon, its alias (ak), nor the type name itself may appear.
+        var entry = new QuestOverrideEntry { Id = "q1", IncludedWeapons = [included] };
+
+        ExpandWithExcludedRevolvers(["pm"], entry).Should().BeEquivalentTo(["pm"]);
+    }
+
+    [Fact]
+    public void Excluded_weapon_already_listed_survives_whitelist_only_when_included()
+    {
+        var entry = new QuestOverrideEntry
+        {
+            Id = "q1",
+            ExpansionMode = ExpansionMode.WhitelistOnly,
+            IncludedWeapons = ["Revolver"],
+        };
+
+        ExpandWithExcludedRevolvers(["pm", "rhino"], entry).Should().BeEquivalentTo(["rhino"]);
+    }
+
+    [Fact]
+    public void Condition_the_exclusions_would_empty_is_left_unchanged_with_a_warning()
+    {
+        var entry = new QuestOverrideEntry
+        {
+            Id = "q1",
+            ExpansionMode = ExpansionMode.WhitelistOnly,
+            IncludedWeapons = ["Revolver"],
+        };
+        var logger = new CapturingModLogger();
+
+        ExpandWithExcludedRevolvers(["pm", "tt"], entry, logger: logger).Should().BeEquivalentTo(["pm", "tt"]);
+        logger.Warnings.Should().ContainSingle().Which.Should().Contain("c1");
+    }
 }

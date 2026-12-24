@@ -6,8 +6,16 @@
 #     <version>     e.g. v0.2.0
 #     -NotesFile    optional path to a markdown file used as the commit body AND the
 #                   annotated tag body (so `git show <tag>` prints release notes).
-#     -DryRun       walk every step except the final `git push public`. Local
-#                   release-stage branch + tag are preserved for inspection.
+#     -DryRun       walk every step except the final `git push public`. The local
+#                   release-stage branch + tag are removed again and HEAD is restored,
+#                   so the next run starts clean.
+#     -Keep         with -DryRun (or when you answer N at the push prompt): keep the
+#                   release-stage branch + tag for inspection. HEAD is still restored.
+#                   Remove them by hand before the next run:
+#                     git tag -d <version>; git branch -D release-stage
+#
+# Exit codes: 0 = pushed (or dry run finished), 2 = declined at the push prompt,
+# 1 = any failure.
 #
 # Pattern: see docs/RELEASE.md (Pattern B — public = squash-release branch).
 # Public and forgejo histories are disjoint by design; never reverse-merge.
@@ -25,7 +33,9 @@ param(
 
     [string]$NotesFile,
 
-    [switch]$DryRun
+    [switch]$DryRun,
+
+    [switch]$Keep
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,20 +77,37 @@ if ($LASTEXITCODE -ne 0) {
     Fail "'public' remote not configured"
 }
 
-$OriginalHead = (& git symbolic-ref --short HEAD 2>$null)
+# `-q` keeps a detached HEAD silent (exit 1, no stderr). A `2>$null` here would turn
+# git's stderr into a terminating error under Windows PowerShell 5.1 + Stop.
+$OriginalHead = (& git symbolic-ref -q --short HEAD)
 if ($LASTEXITCODE -ne 0 -or -not $OriginalHead) {
     $OriginalHead = (& git rev-parse HEAD).Trim()
 }
 
 $CommitMsgFile = $null
 $ReleaseStageCreated = $false
+$TagCreated = $false
+$ExitCode = 0
+# Set only on the dry-run / declined-push paths, where -Keep applies. A real push or a
+# mid-run failure always cleans up, so -Keep cannot leave a stale tag that blocks the
+# next run.
+$PreserveForInspection = $false
 
+# Always restores HEAD. Removes the local release-stage branch and tag unless they
+# are meant to survive: -Keep on a dry run / declined push (inspection) or a
+# successful push (release.ps1 mirrors the tag to origin afterwards, so the tag must
+# remain; the branch never does).
 $cleanup = {
+    # Best effort: one failing step must not skip the rest or mask the original error.
+    $ErrorActionPreference = "Continue"
     if ($OriginalHead) {
         & git checkout -q $OriginalHead *> $null
     }
-    if ($ReleaseStageCreated) {
+    if ($ReleaseStageCreated -and -not $PreserveForInspection) {
         & git branch -D release-stage *> $null
+    }
+    if ($TagCreated -and -not $PreserveForInspection) {
+        & git tag -d $Version *> $null
     }
     if ($CommitMsgFile -and (Test-Path -LiteralPath $CommitMsgFile)) {
         Remove-Item -LiteralPath $CommitMsgFile -Force -ErrorAction SilentlyContinue
@@ -94,7 +121,7 @@ try {
 
     & git rev-parse -q --verify "refs/tags/$Version" *> $null
     if ($LASTEXITCODE -eq 0) {
-        Fail "tag $Version already exists locally"
+        Fail "tag $Version already exists locally (left over from an earlier run?). If it is not on public, remove it: git tag -d $Version; git branch -D release-stage"
     }
 
     $remoteTag = & git ls-remote --tags public "refs/tags/$Version"
@@ -144,6 +171,7 @@ try {
     } else {
         Invoke-Git tag -a $Version -m $Version
     }
+    $TagCreated = $true
 
     Write-Host ""
     $headShort = (& git rev-parse --short HEAD).Trim()
@@ -153,26 +181,31 @@ try {
 
     if ($DryRun) {
         Write-Host "==> [dry-run] would run: git push public release-stage:main $Version"
-        Write-Host "    release-stage branch + tag preserved locally for inspection"
-        # Null these so `$cleanup` (run by `finally`) leaves release-stage + tag intact;
-        # the temp commit-msg file is still removed by `$cleanup`.
-        $ReleaseStageCreated = $false
-        $OriginalHead = $null
-        return
+        $PreserveForInspection = [bool]$Keep
+        if ($Keep) {
+            Write-Host "    -Keep: release-stage branch + tag preserved locally for inspection"
+        } else {
+            Write-Host "    release-stage branch + tag will be removed again (pass -Keep to inspect them)"
+        }
+    } elseif (-not (Read-YesNo "push to public? [y/N]")) {
+        # Non-zero so a caller (release.ps1) does not treat a declined push as success.
+        Write-Host "aborted by user; nothing pushed"
+        $PreserveForInspection = [bool]$Keep
+        if ($Keep) {
+            Write-Host "    -Keep: release-stage branch + tag preserved locally for inspection"
+        }
+        $ExitCode = 2
+    } else {
+        Invoke-Git push public "release-stage:main" $Version
+        # Tag now exists on public; keep it locally for release.ps1's mirror to origin.
+        $TagCreated = $false
+        Write-Host "==> released $Version to public"
     }
-
-    if (-not (Read-YesNo "push to public? [y/N]")) {
-        Write-Host "aborted by user; release-stage branch + tag preserved locally for inspection"
-        # Same preservation pattern as the dry-run path above.
-        $ReleaseStageCreated = $false
-        $OriginalHead = $null
-        return
-    }
-
-    Invoke-Git push public "release-stage:main" $Version
-
-    Write-Host "==> released $Version to public"
 }
 finally {
     & $cleanup
 }
+
+# Reached on success, dry run and user abort; a failure throws past this line.
+# Explicit exit so $LASTEXITCODE reflects the outcome, not the last git call in $cleanup.
+exit $ExitCode

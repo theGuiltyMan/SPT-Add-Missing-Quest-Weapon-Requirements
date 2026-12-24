@@ -35,7 +35,7 @@ public class WeaponModsExpanderTests
 
     /// <summary>
     /// Attachment catalogue used by most tests:
-    ///   Stock      → stock_a, stock_b, stock_c  (3 members)
+    ///   Foregrip      → grip_a, grip_b, grip_c  (3 members)
     ///   Scope      → scope_a, scope_b           (2 members)
     ///   Suppressor → supp_a, supp_b             (2 members)
     /// </summary>
@@ -47,15 +47,15 @@ public class WeaponModsExpanderTests
     {
         var types = attachmentTypes ?? new Dictionary<string, IReadOnlySet<string>>
         {
-            ["Stock"]      = new HashSet<string> { "stock_a", "stock_b", "stock_c" },
+            ["Foregrip"]      = new HashSet<string> { "grip_a", "grip_b", "grip_c" },
             ["Scope"]      = new HashSet<string> { "scope_a", "scope_b" },
             ["Suppressor"] = new HashSet<string> { "supp_a", "supp_b" },
         };
         var toType = attachmentToType ?? new Dictionary<string, IReadOnlySet<string>>
         {
-            ["stock_a"] = new HashSet<string> { "Stock" },
-            ["stock_b"] = new HashSet<string> { "Stock" },
-            ["stock_c"] = new HashSet<string> { "Stock" },
+            ["grip_a"] = new HashSet<string> { "Foregrip" },
+            ["grip_b"] = new HashSet<string> { "Foregrip" },
+            ["grip_c"] = new HashSet<string> { "Foregrip" },
             ["scope_a"] = new HashSet<string> { "Scope" },
             ["scope_b"] = new HashSet<string> { "Scope" },
             ["supp_a"]  = new HashSet<string> { "Suppressor" },
@@ -178,12 +178,12 @@ public class WeaponModsExpanderTests
     [Fact]
     public void lone_singleton_of_large_type_under_auto_stays_verbatim()
     {
-        // Even when the attachment type (Stock) has many members, a lone singleton
-        // is NOT expanded — the authored "just stock_a" intent is preserved.
-        var condition = MakeCondition(inclusive: [["stock_a"]]);
+        // Even when the attachment type (Foregrip) has many members, a lone singleton
+        // is NOT expanded — the authored "just grip_a" intent is preserved.
+        var condition = MakeCondition(inclusive: [["grip_a"]]);
         RunExpand(MakeExpander(), condition);
 
-        AssertGroups(condition.WeaponModsInclusive, ["stock_a"]);
+        AssertGroups(condition.WeaponModsInclusive, ["grip_a"]);
     }
 
     // ── Row 2: ≥2 singletons, common covering type → expand to type members ───
@@ -205,28 +205,28 @@ public class WeaponModsExpanderTests
     [Fact]
     public void two_singletons_same_type_with_extra_members_expands_to_all_members()
     {
-        // Two singletons referencing Stock members; Stock has a third member. The
+        // Two singletons referencing Foregrip members; Foregrip has a third member. The
         // shared covering type triggers field-level expansion → emit one singleton
         // per type member (3 groups).
-        var condition = MakeCondition(inclusive: [["stock_a"], ["stock_b"]]);
+        var condition = MakeCondition(inclusive: [["grip_a"], ["grip_b"]]);
         RunExpand(MakeExpander(), condition);
 
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     [Fact]
     public void three_singletons_same_type_expand_to_type_members()
     {
-        var condition = MakeCondition(inclusive: [["stock_a"], ["stock_b"], ["stock_c"]]);
+        var condition = MakeCondition(inclusive: [["grip_a"], ["grip_b"], ["grip_c"]]);
         RunExpand(MakeExpander(), condition);
 
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     // ── Row 3: ≥2 singletons, no common covering type → verbatim ──────────────
@@ -273,13 +273,13 @@ public class WeaponModsExpanderTests
         // One known + one unknown, unknown stripped by KeepInDb → 1 singleton
         // remaining → lone-singleton rule → verbatim, no expansion.
         var logger    = new CapturingModLogger();
-        var condition = MakeCondition(inclusive: [["stock_a"], ["totally_unknown"]]);
+        var condition = MakeCondition(inclusive: [["grip_a"], ["totally_unknown"]]);
         var config    = new ModConfig { UnknownWeaponHandling = UnknownWeaponHandling.KeepInDb };
 
         RunExpand(MakeExpander(), condition, logger, config);
 
-        // After strip: only [stock_a] remains; as a lone singleton it stays as-is.
-        AssertGroups(condition.WeaponModsInclusive, ["stock_a"]);
+        // After strip: only [grip_a] remains; as a lone singleton it stays as-is.
+        AssertGroups(condition.WeaponModsInclusive, ["grip_a"]);
         logger.Warnings.Should().ContainMatch("*totally_unknown*");
     }
 
@@ -332,27 +332,27 @@ public class WeaponModsExpanderTests
     [Fact]
     public void multi_item_plus_two_same_type_singletons_multi_verbatim_plus_expansion()
     {
-        // [[scope_a, supp_a], [stock_a], [stock_b]] → multi-item verbatim,
-        // then two singletons share Stock covering type → expand to 3 members.
+        // [[scope_a, supp_a], [grip_a], [grip_b]] → multi-item verbatim,
+        // then two singletons share Foregrip covering type → expand to 3 members.
         // Asserts emission order: multi-item BEFORE the type expansion batch.
         var condition = MakeCondition(inclusive:
         [
             ["scope_a", "supp_a"],
-            ["stock_a"],
-            ["stock_b"],
+            ["grip_a"],
+            ["grip_b"],
         ]);
         RunExpand(MakeExpander(), condition);
 
-        // Multi-item first (position 0), then type expansion (3 Stock singletons).
+        // Multi-item first (position 0), then type expansion (3 Foregrip singletons).
         condition.WeaponModsInclusive.Should().HaveCount(4);
         condition.WeaponModsInclusive[0].OrderBy(x => x).Should()
             .BeEquivalentTo(new[] { "scope_a", "supp_a" }, o => o.WithStrictOrdering());
 
         var tail = condition.WeaponModsInclusive.Skip(1).ToList();
         AssertGroupsUnordered(tail,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     [Fact]
@@ -362,14 +362,14 @@ public class WeaponModsExpanderTests
         var condition = MakeCondition(inclusive:
         [
             ["scope_a", "supp_a"],
-            ["stock_a", "stock_b"],
+            ["grip_a", "grip_b"],
             ["scope_b", "supp_b"],
         ]);
         RunExpand(MakeExpander(), condition);
 
         AssertGroups(condition.WeaponModsInclusive,
             ["scope_a", "supp_a"],
-            ["stock_a", "stock_b"],
+            ["grip_a", "grip_b"],
             ["scope_b", "supp_b"]);
     }
 
@@ -395,7 +395,7 @@ public class WeaponModsExpanderTests
     {
         // Under NoExpansion, even ≥2 same-type singletons must NOT be expanded
         // to the full type. Verbatim.
-        var condition = MakeCondition(inclusive: [["stock_a"], ["stock_b"]]);
+        var condition = MakeCondition(inclusive: [["grip_a"], ["grip_b"]]);
         var overrideEntry = new QuestOverrideEntry
         {
             Id = "q1",
@@ -405,8 +405,8 @@ public class WeaponModsExpanderTests
         RunWithOverride(MakeExpander(), condition, overrideEntry);
 
         AssertGroups(condition.WeaponModsInclusive,
-            ["stock_a"],
-            ["stock_b"]);
+            ["grip_a"],
+            ["grip_b"]);
     }
 
     [Fact]
@@ -429,24 +429,24 @@ public class WeaponModsExpanderTests
     [Fact]
     public void whitelist_only_replaces_original_groups_with_included_mods_as_singletons()
     {
-        // WhitelistOnly + IncludedMods ["stock_a", "Stock"] → output is
-        // [[stock_a], [stock_b], [stock_c]] after dedup. Type name "Stock"
-        // expands; bare "stock_a" is already covered → dedup drops duplicate.
+        // WhitelistOnly + IncludedMods ["grip_a", "Foregrip"] → output is
+        // [[grip_a], [grip_b], [grip_c]] after dedup. Type name "Foregrip"
+        // expands; bare "grip_a" is already covered → dedup drops duplicate.
         var condition = MakeCondition(inclusive: [["scope_a", "supp_a"]]);
 
         var overrideEntry = new QuestOverrideEntry
         {
             Id = "q1",
             ModsExpansionMode = ExpansionMode.WhitelistOnly,
-            IncludedMods = ["stock_a", "Stock"],
+            IncludedMods = ["grip_a", "Foregrip"],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
 
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     [Fact]
@@ -502,7 +502,7 @@ public class WeaponModsExpanderTests
         var overrideEntry = new QuestOverrideEntry
         {
             Id = "q1",
-            IncludedMods = ["Stock"],
+            IncludedMods = ["Foregrip"],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
@@ -513,9 +513,9 @@ public class WeaponModsExpanderTests
 
         var tail = condition.WeaponModsInclusive.Skip(1).ToList();
         AssertGroupsUnordered(tail,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     [Fact]
@@ -526,14 +526,14 @@ public class WeaponModsExpanderTests
         var overrideEntry = new QuestOverrideEntry
         {
             Id = "q1",
-            IncludedMods = ["stock_a"],
+            IncludedMods = ["grip_a"],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
 
         AssertGroups(condition.WeaponModsInclusive,
             ["scope_a", "supp_a"],
-            ["stock_a"]);
+            ["grip_a"]);
     }
 
     // ── ExcludedMods appends singletons to weaponModsExclusive only ──────────
@@ -570,7 +570,7 @@ public class WeaponModsExpanderTests
         {
             Id                = "q1",
             ModsExpansionMode = ExpansionMode.NoExpansion,
-            ExcludedMods      = ["Stock"],
+            ExcludedMods      = ["Foregrip"],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
@@ -578,9 +578,9 @@ public class WeaponModsExpanderTests
         AssertGroups(condition.WeaponModsInclusive,
             ["scope_a"]);
         AssertGroupsUnordered(condition.WeaponModsExclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     // ── Aliases are applied on the expansion path, one per emitted type member ─
@@ -588,23 +588,23 @@ public class WeaponModsExpanderTests
     [Fact]
     public void field_level_expansion_applies_aliases_per_emitted_type_member()
     {
-        // Two singletons share Stock (3 members); stock_a has an alias "stock_alias".
-        // Expansion emits [stock_a], [stock_b], [stock_c] plus the alias singleton
-        // for stock_a. Aliases for other members (none configured) contribute nothing.
+        // Two singletons share Foregrip (3 members); grip_a has an alias "grip_alias".
+        // Expansion emits [grip_a], [grip_b], [grip_c] plus the alias singleton
+        // for grip_a. Aliases for other members (none configured) contribute nothing.
         var cat = MakeCat(
             canBeUsedAs: new Dictionary<string, IReadOnlySet<string>>
             {
-                ["stock_a"] = new HashSet<string> { "stock_alias" },
+                ["grip_a"] = new HashSet<string> { "grip_alias" },
             });
 
-        var condition = MakeCondition(inclusive: [["stock_a"], ["stock_b"]]);
+        var condition = MakeCondition(inclusive: [["grip_a"], ["grip_b"]]);
         RunExpand(MakeExpander(cat), condition);
 
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"],
-            ["stock_alias"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"],
+            ["grip_alias"]);
     }
 
     [Fact]
@@ -675,42 +675,42 @@ public class WeaponModsExpanderTests
     [Fact]
     public void singleton_uncategorized_in_db_under_strip_drops_group()
     {
-        var known = new HashSet<string> { "stock_a", "stock_b", "stock_c", "scope_a", "scope_b",
-                                          "supp_a", "supp_b", "stock_d" };
+        var known = new HashSet<string> { "grip_a", "grip_b", "grip_c", "scope_a", "scope_b",
+                                          "supp_a", "supp_b", "grip_d" };
         var cat   = MakeCat(knownItemIds: known);
 
         var logger    = new CapturingModLogger();
-        var condition = MakeCondition(inclusive: [["stock_d"]]);
+        var condition = MakeCondition(inclusive: [["grip_d"]]);
         var config    = new ModConfig { UnknownWeaponHandling = UnknownWeaponHandling.Strip };
 
         RunExpand(MakeExpander(cat), condition, logger, config);
 
-        // stock_d is in DB but uncategorized; Strip removes it → group drops.
+        // grip_d is in DB but uncategorized; Strip removes it → group drops.
         AssertGroups(condition.WeaponModsInclusive /* empty */);
-        logger.Warnings.Should().ContainMatch("*stock_d*");
+        logger.Warnings.Should().ContainMatch("*grip_d*");
     }
 
     [Fact]
     public void multi_item_group_with_unknown_under_keep_all_preserves_group_intact()
     {
         var logger    = new CapturingModLogger();
-        var condition = MakeCondition(inclusive: [["stock_a", "totally_unknown"]]);
+        var condition = MakeCondition(inclusive: [["grip_a", "totally_unknown"]]);
         RunExpand(MakeExpander(), condition, logger); // default KeepAll
 
         // Multi-item under Auto is NOT expanded; KeepAll preserves unknown id.
-        AssertGroups(condition.WeaponModsInclusive, ["stock_a", "totally_unknown"]);
+        AssertGroups(condition.WeaponModsInclusive, ["grip_a", "totally_unknown"]);
     }
 
     [Fact]
     public void multi_item_group_with_unknown_under_keep_in_db_strips_unknown_but_keeps_rest()
     {
         var logger    = new CapturingModLogger();
-        var condition = MakeCondition(inclusive: [["stock_a", "totally_unknown"]]);
+        var condition = MakeCondition(inclusive: [["grip_a", "totally_unknown"]]);
         var config    = new ModConfig { UnknownWeaponHandling = UnknownWeaponHandling.KeepInDb };
         RunExpand(MakeExpander(), condition, logger, config);
 
         // Group is NOT an AND bundle of just unknowns — valid ids remain, unknowns dropped.
-        AssertGroups(condition.WeaponModsInclusive, ["stock_a"]);
+        AssertGroups(condition.WeaponModsInclusive, ["grip_a"]);
         logger.Warnings.Should().ContainMatch("*totally_unknown*");
     }
 
@@ -732,13 +732,13 @@ public class WeaponModsExpanderTests
     public void exclusive_two_singletons_same_type_expand_to_type_members()
     {
         // Exclusive field must follow the same field-level consensus rule.
-        var condition = MakeCondition(exclusive: [["stock_a"], ["stock_b"]]);
+        var condition = MakeCondition(exclusive: [["grip_a"], ["grip_b"]]);
         RunExpand(MakeExpander(), condition);
 
         AssertGroupsUnordered(condition.WeaponModsExclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     [Fact]
@@ -780,26 +780,26 @@ public class WeaponModsExpanderTests
     [Fact]
     public void dedup_uses_first_occurrence_order_across_expansion_and_included_mods()
     {
-        // Two singletons share Stock → expand to 3 Stock singletons. IncludedMods
-        // ["stock_b"] is already covered → dedup drops it; ["supp_a"] is new → added.
-        var condition = MakeCondition(inclusive: [["stock_a"], ["stock_b"]]);
+        // Two singletons share Foregrip → expand to 3 Foregrip singletons. IncludedMods
+        // ["grip_b"] is already covered → dedup drops it; ["supp_a"] is new → added.
+        var condition = MakeCondition(inclusive: [["grip_a"], ["grip_b"]]);
 
         var overrideEntry = new QuestOverrideEntry
         {
             Id = "q1",
-            IncludedMods = ["stock_b", "supp_a"],
+            IncludedMods = ["grip_b", "supp_a"],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
 
-        // 3 Stock + 1 supp_a = 4 groups total; supp_a must come last.
+        // 3 Foregrip + 1 supp_a = 4 groups total; supp_a must come last.
         condition.WeaponModsInclusive.Should().HaveCount(4);
         condition.WeaponModsInclusive[^1].Should().BeEquivalentTo(new[] { "supp_a" });
 
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"],
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"],
             ["supp_a"]);
     }
 
@@ -844,7 +844,7 @@ public class WeaponModsExpanderTests
         {
             Id                = "q1",
             ModsExpansionMode = ExpansionMode.NoExpansion,
-            ExcludedMods      = ["Stock"],
+            ExcludedMods      = ["Foregrip"],
         };
 
         RunWithOverride(expander, condition, ov);
@@ -852,9 +852,9 @@ public class WeaponModsExpanderTests
         AssertGroups(condition.WeaponModsInclusive,
             ["scope_a"]);
         AssertGroupsUnordered(condition.WeaponModsExclusive,
-            ["stock_a"],
-            ["stock_b"],
-            ["stock_c"]);
+            ["grip_a"],
+            ["grip_b"],
+            ["grip_c"]);
     }
 
     [Fact]
@@ -870,7 +870,7 @@ public class WeaponModsExpanderTests
         {
             Id                = "q1",
             ModsExpansionMode = ExpansionMode.NoExpansion,
-            ExcludedMods      = ["stock_a"],
+            ExcludedMods      = ["grip_a"],
         };
 
         RunWithOverride(expander, condition, ov);
@@ -879,7 +879,7 @@ public class WeaponModsExpanderTests
             ["scope_a"]);
         AssertGroups(condition.WeaponModsExclusive,
             ["supp_a"],
-            ["stock_a"]);
+            ["grip_a"]);
     }
 
     // ── ModBundles cartesian + cap ────────────────────────────────────────────
@@ -892,7 +892,7 @@ public class WeaponModsExpanderTests
         var overrideEntry = new QuestOverrideEntry
         {
             Id                 = "q1",
-            IncludedModBundles = [["Stock", "Scope"]],
+            IncludedModBundles = [["Foregrip", "Scope"]],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
@@ -913,14 +913,14 @@ public class WeaponModsExpanderTests
         var overrideEntry = new QuestOverrideEntry
         {
             Id                 = "q1",
-            IncludedModBundles = [["stock_a", "Scope"]],
+            IncludedModBundles = [["grip_a", "Scope"]],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
 
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["stock_a", "scope_a"],
-            ["stock_a", "scope_b"]);
+            ["grip_a", "scope_a"],
+            ["grip_a", "scope_b"]);
     }
 
     [Fact]
@@ -952,7 +952,7 @@ public class WeaponModsExpanderTests
         var overrideEntry = new QuestOverrideEntry
         {
             Id                 = "q1",
-            IncludedModBundles = [["Stock", "Scope", "Suppressor"]], // 3×2×2 = 12
+            IncludedModBundles = [["Foregrip", "Scope", "Suppressor"]], // 3×2×2 = 12
         };
         var config = new ModConfig { ModBundleCartesianCap = 5 };
         var logger = new CapturingModLogger();
@@ -971,7 +971,7 @@ public class WeaponModsExpanderTests
         var overrideEntry = new QuestOverrideEntry
         {
             Id                 = "q1",
-            IncludedModBundles = [["Stock", "Scope"]], // 3×2 = 6
+            IncludedModBundles = [["Foregrip", "Scope"]], // 3×2 = 6
         };
         var config = new ModConfig { ModBundleCartesianCap = 500 };
         var logger = new CapturingModLogger();
@@ -985,24 +985,24 @@ public class WeaponModsExpanderTests
     [Fact]
     public void included_mod_bundles_three_set_cartesian_visits_every_combination()
     {
-        // 3 sets: Scope (2) × Suppressor (2) × bare stock_a (1) = 4 combinations.
+        // 3 sets: Scope (2) × Suppressor (2) × bare grip_a (1) = 4 combinations.
         // Locks the mixed-radix counter for arity ≥ 3.
         var condition = MakeCondition(inclusive: [], exclusive: []);
 
         var overrideEntry = new QuestOverrideEntry
         {
             Id                 = "q1",
-            IncludedModBundles = [["Scope", "Suppressor", "stock_a"]],
+            IncludedModBundles = [["Scope", "Suppressor", "grip_a"]],
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
 
         condition.WeaponModsInclusive.Should().HaveCount(4);
         AssertGroupsUnordered(condition.WeaponModsInclusive,
-            ["scope_a", "supp_a", "stock_a"],
-            ["scope_a", "supp_b", "stock_a"],
-            ["scope_b", "supp_a", "stock_a"],
-            ["scope_b", "supp_b", "stock_a"]);
+            ["scope_a", "supp_a", "grip_a"],
+            ["scope_a", "supp_b", "grip_a"],
+            ["scope_b", "supp_a", "grip_a"],
+            ["scope_b", "supp_b", "grip_a"]);
     }
 
     [Fact]
@@ -1019,7 +1019,7 @@ public class WeaponModsExpanderTests
             Id                 = "q1",
             ModsExpansionMode  = ExpansionMode.WhitelistOnly,
             IncludedMods       = ["supp_a"],
-            IncludedModBundles = [["stock_a", "Scope"]], // 1×2 = 2 bundles
+            IncludedModBundles = [["grip_a", "Scope"]], // 1×2 = 2 bundles
         };
 
         RunWithOverride(MakeExpander(), condition, overrideEntry);
@@ -1028,8 +1028,8 @@ public class WeaponModsExpanderTests
         // Output: IncludedMods singleton [supp_a] + 2 cartesian bundles.
         AssertGroupsUnordered(condition.WeaponModsInclusive,
             ["supp_a"],
-            ["stock_a", "scope_a"],
-            ["stock_a", "scope_b"]);
+            ["grip_a", "scope_a"],
+            ["grip_a", "scope_b"]);
     }
 
     // ── Misc: weapon array is not touched ─────────────────────────────────────
